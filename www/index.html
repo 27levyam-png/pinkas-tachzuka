@@ -148,7 +148,7 @@ textarea{min-height:70px;resize:vertical}
 .ahist{margin:8px 0;border:1px solid var(--line);border-radius:10px;padding:6px 10px}.ahist summary{cursor:pointer;font-weight:700;font-size:.92rem}
 .ahist-l{display:grid;gap:2px;margin-top:6px}.ahist-r{display:flex;gap:10px;align-items:baseline;text-align:start;background:none;border:0;border-bottom:1px solid var(--line);padding:7px 2px;font:inherit;color:inherit;cursor:pointer;min-width:0;width:100%}.ahist-r .d{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rec-key{font-size:1.2rem;font-weight:800;letter-spacing:.05em;text-align:center;padding:12px;border:2px dashed var(--accent);border-radius:12px;user-select:all;word-break:break-all}
-.lock-note{color:var(--muted);font-size:.82rem}
+.cr-mini-row{display:flex;justify-content:flex-end;margin-bottom:-6px}.cr-mini{background:none;border:0;font-size:1.25rem;opacity:.5;cursor:pointer;padding:2px 6px;line-height:1}
 .apt .s-amt{color:var(--accent);font-weight:700;font-size:.92rem}
 .apt .chev{color:var(--muted);font-size:1.1rem;line-height:1;transition:transform .15s}
 .apt[open] .chev{transform:rotate(180deg)}
@@ -344,6 +344,7 @@ a.btn{text-decoration:none}
     <div id="n-list" class="list"></div>
   </section>
   <section class="view" id="v-set" hidden>
+    <div class="cr-mini-row"><button type="button" class="cr-mini" id="cr-mini" hidden aria-label="מנעול">🔒</button></div>
     <div class="panel">
       <div class="grid-f">
         <label class="fld">שיעור מע"מ (%)<input type="number" id="s-vat" step="0.1" min="0"></label>
@@ -442,7 +443,7 @@ function armConfirm(btn,label,fn){btn.addEventListener('click',()=>{if(btn.class
   btn._orig=btn.textContent;btn.textContent=label;btn.classList.add('armed');setTimeout(()=>{if(btn.classList.contains('armed')){btn.classList.remove('armed');btn.textContent=btn._orig}},4000)})}
 
 /* ---------- tabs ---------- */
-function showTab(t){if(t==='rep'&&amtHidden()){promptUnlock().then(ok=>{if(ok)showTab('rep')});return}S.tab=t;try{window.scrollTo({left:0,top:0})}catch(e){window.scrollTo(0,0)}$$('nav.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
+function showTab(t){if(t==='rep'&&amtHidden())t='exp';S.tab=t;try{window.scrollTo({left:0,top:0})}catch(e){window.scrollTo(0,0)}$$('nav.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
   ['exp','apt','rep','notes','set'].forEach(v=>$('#v-'+v).hidden=v!==t);if(t==='notes')renderNotes();$('#fab').hidden=!(t==='exp'&&S.canWrite);
   if(t==='rep')renderRep();if(t==='set')renderSet();if(t==='apt')renderApts();if(t==='exp')renderExp()}
 $$('nav.tabs button').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
@@ -462,13 +463,13 @@ function renderExp(){
   $('#e-extra').innerHTML=(to.n||fu.length)?[to.n?`כולל ${to.n} הוצאות אחרות (<span class="num">${money(to.gross)}</span>)`:'',fu.length?`דלק${m?' החודש':''}: <span class="num">${money(sum(fu).gross)}</span>${fuP.n?`, מתוכו ממתין להחזר <span class="num">${money(fuP.gross)}</span>`:''}`:''].filter(Boolean).join(' · '):'';
   if(amtHidden())lockedTotals(m);
   const bulk=$('#e-bulk');bulk.innerHTML='';
-  if(S.canWrite&&(pend.n+fuP.n)&&m){const b=document.createElement('button');b.className='btn sm';b.textContent=`סימון ${pend.n+fuP.n} הוצאות החודש כ"הוחזר"${fuP.n?' (כולל דלק)':''}`;bulk.appendChild(b);
+  if(S.canWrite&&(pend.n+fuP.n)&&m&&!amtHidden()){const b=document.createElement('button');b.className='btn sm';b.textContent=`סימון ${pend.n+fuP.n} הוצאות החודש כ"הוחזר"${fuP.n?' (כולל דלק)':''}`;bulk.appendChild(b);
     armConfirm(b,'לאשר? לחצו שוב',async()=>{if(!(await needUnlock()))return;for(const e of list.filter(x=>x.status!=='refunded')){try{await setRefunded('expenses',e)}catch(err){}}for(const e of fuPend){try{await setRefunded('fuel',e)}catch(err){}}toast('סומן כהוחזר')})}
   {const lb=S.settings.lastBackup,days=lb?Math.floor((Date.now()-new Date(lb).getTime())/864e5):null;
-   if(S.exps.length&&(days===null||days>31)){const n=document.createElement('button');n.className='btn sm';n.textContent=days===null?'עדיין לא בוצע גיבוי – לגיבוי מלא':'הגיבוי האחרון לפני '+days+' ימים – לגיבוי מלא';n.addEventListener('click',()=>showTab('set'));bulk.appendChild(n)}}
+   if(S.exps.length&&(days===null||days>31)&&!amtHidden()){const n=document.createElement('button');n.className='btn sm';n.textContent=days===null?'עדיין לא בוצע גיבוי – לגיבוי מלא':'הגיבוי האחרון לפני '+days+' ימים – לגיבוי מלא';n.addEventListener('click',()=>showTab('set'));bulk.appendChild(n)}}
   const el=$('#e-list');
   if(!list.length){el.innerHTML=S.exps.length?`<div class="empty"><b>אין הוצאות שמתאימות לסינון</b>נסו חודש אחר או נקו את החיפוש.</div>`:`<div class="empty"><b>עדיין לא נרשמו הוצאות</b>כל הוצאה תופיע כאן עם הסכום, הדירה, בעל המקצוע והקבלה. ${Object.keys(S.apts).length?'לחצו על "+ הוצאה חדשה" כדי להתחיל.':'מומלץ להתחיל בהוספת הדירות בלשונית "דירות ובניינים".'}</div>`;return}
-  el.innerHTML=list.map(e=>`<div class="erow" data-id="${esc(e.id)}" tabindex="0" role="button"><span class="d">${esc(e.description||e.category||'הוצאה')}</span><span class="p num">${e._locked?'🔒 '+esc(fmtMonth(e.month)):money(e.gross)}</span></div>`).join('');
+  el.innerHTML=list.map(e=>`<div class="erow" data-id="${esc(e.id)}" tabindex="0" role="button"><span class="d">${esc(e.description||e.category||'הוצאה')}</span><span class="p num">${e._locked?esc(fmtMonth(e.month)):money(e.gross)}</span></div>`).join('');
   el.querySelectorAll('.erow').forEach(c=>{const open=()=>viewExpense(c.dataset.id);c.addEventListener('click',open);c.addEventListener('keydown',ev=>{if(ev.key==='Enter')open()})});
 }
 
@@ -481,7 +482,7 @@ function aptOptions(sel){let h='<option value="">— בחרו דירה —</opti
   buildings().forEach(b=>{h+=`<optgroup label="${esc(b)}">`+(hasCommon(b)||sel==='bld:'+b?`<option value="bld:${esc(b)}" ${sel==='bld:'+b?'selected':''}>${esc(b)} · שטח משותף / כללי</option>`:'');
     aptsSorted().filter(([,a])=>a.building===b).forEach(([id,a])=>h+=`<option value="${esc(id)}" ${sel===id?'selected':''}>דירה ${esc(a.aptNo)}${a.tenantName?' – '+esc(a.tenantName):''}</option>`);h+='</optgroup>'});
   if(sel&&sel!=='office'&&!sel.startsWith('bld:')&&!S.apts[sel])h+=`<option value="${esc(sel)}" selected>(דירה שנמחקה)</option>`;return h}
-function openExpense(id){{const x=id&&S.exps.find(y=>y.id===id);if(x&&x._locked){promptUnlock().then(ok=>{if(ok)openExpense(id)});return}}
+function openExpense(id){{const x=id&&S.exps.find(y=>y.id===id);if(x&&x._locked){viewLocked(x);return}}
   const e=id?S.exps.find(x=>x.id===id):null;if(id&&!e)return;
   const ro=!S.canWrite;draftReceipts=e?(e.receipts||[]).slice():[];freshUploads=[];const war=e?S.adocs.find(x=>x.id==='exp-'+e.id):null;
   const cats=[...new Set([...S.settings.categories.filter(c=>c!=='תיקונים קטנים'),'תיקונים קלים','הוצאות משרד'])];if(e&&e.category&&!cats.includes(e.category))cats.push(e.category);
@@ -531,8 +532,8 @@ function openExpense(id){{const x=id&&S.exps.find(y=>y.id===id);if(x&&x._locked)
 }
 function showErr(m){const x=$('#f-err');if(x){x.hidden=false;x.className='notice warn';x.textContent=m}}
 function renderReceipts(ro){const box=$('#f-rc');if(!box)return;
-  box.innerHTML=draftReceipts.length?draftReceipts.map((r,i)=>{const pid=r.type==='application/pdf'?r.preview:r.id;return `<div class="rc" data-i="${i}" role="button" tabindex="0" aria-label="צפייה בקבלה">${pid?`<img data-blob="${esc(pid)}" alt="קבלה">`:'<span>קבלה</span>'}${r.type==='application/pdf'?'<span class="rc-tag">PDF</span>':''}${ro?'':`<button type="button" class="x" data-x="${i}" aria-label="מחיקת הקבלה">✕</button>`}</div>`}).join(''):'<span style="color:var(--muted);font-size:.9rem">לא צורפו קבלות</span>';
-  box.querySelectorAll('img[data-blob]').forEach(im=>{const r=draftReceipts[+im.closest('.rc').dataset.i]||{},pid=im.dataset.blob,ek=pid===r.preview?r.pek:r.ek;fileUrl(pid,ek,pid===r.preview?'image/jpeg':r.type).then(u=>im.src=u).catch(()=>im.replaceWith(document.createTextNode(ek&&!unlocked()?'🔒 קבלה':'קבלה')))});
+  box.innerHTML=draftReceipts.some(canSee)?draftReceipts.map((r,i)=>{if(!canSee(r))return '';const pid=r.type==='application/pdf'?r.preview:r.id;return `<div class="rc" data-i="${i}" role="button" tabindex="0" aria-label="צפייה בקבלה">${pid?`<img data-blob="${esc(pid)}" alt="קבלה">`:'<span>קבלה</span>'}${r.type==='application/pdf'?'<span class="rc-tag">PDF</span>':''}${ro?'':`<button type="button" class="x" data-x="${i}" aria-label="מחיקת הקבלה">✕</button>`}</div>`}).join(''):'<span style="color:var(--muted);font-size:.9rem">לא צורפו קבלות</span>';
+  box.querySelectorAll('img[data-blob]').forEach(im=>{const r=draftReceipts[+im.closest('.rc').dataset.i]||{},pid=im.dataset.blob,ek=pid===r.preview?r.pek:r.ek;fileUrl(pid,ek,pid===r.preview?'image/jpeg':r.type).then(u=>im.src=u).catch(()=>im.replaceWith(document.createTextNode('קבלה')))});
   box.querySelectorAll('.rc').forEach(el=>{const open=()=>openReceipt(draftReceipts[+el.dataset.i]);el.addEventListener('keydown',ev=>{if(ev.key==='Enter')open()});
     el.addEventListener('click',async ev=>{const xb=ev.target.closest('[data-x]');if(xb){ev.stopPropagation();if(!(await askConfirm('למחוק את הקבלה הזו?','מחיקה')))return;
       const r=draftReceipts.splice(+xb.dataset.x,1)[0];if(r&&S.assets)[r.id,r.preview].filter(Boolean).forEach(id=>{if(freshUploads.includes(id))S.assets.delete(id).catch(()=>{})});renderReceipts(ro);return}open()})})}
@@ -547,7 +548,7 @@ async function uploadFiles(files){const btn=$('#f-save');if(btn)btn.disabled=tru
     catch(err){showErr(err&&err.code==='too_large'?'הקובץ גדול מדי (עד 20MB).':err&&err.code==='unsupported_type'?'סוג קובץ לא נתמך. אפשר תמונה או PDF.':'העלאת הקבלה נכשלה. נסו שוב.')}}
   if(btn)btn.disabled=false;renderReceipts(false);if(S.ocrLast&&ocrAuto()){const l=S.ocrLast;S.ocrLast=null;ocrRun(l[0],l[1])}}
 function cancelExpense(){if(S.assets)freshUploads.forEach(id=>S.assets.delete(id).catch(()=>{}));freshUploads=[];closeSheet()}
-async function openReceipt(r){if(!r)return;if(!canSee(r)&&!(await promptUnlock()))return;const lb=$('#lightbox'),isPdf=r.type==='application/pdf',vid=isPdf?r.preview:r.id;
+async function openReceipt(r){if(!r)return;if(!canSee(r))return;const lb=$('#lightbox'),isPdf=r.type==='application/pdf',vid=isPdf?r.preview:r.id;
   if(isPdf&&!vid)return openOriginal(r);
   lb.innerHTML='<div class="lb-msg">טוען קבלה…</div>';lb.hidden=false;addX(lb,closeLightbox);
   try{const u=await fileUrl(vid,vid===r.preview?r.pek:r.ek,vid===r.preview?'image/jpeg':r.type);lb.innerHTML=`<div class="lb-scroll"><img src="${u}" alt="קבלה" class="lb-img"></div><div class="lb-bar">${isPdf?'<button type="button" class="btn" id="lb-orig">פתיחת קובץ ה-PDF</button>':''}<span class="lb-hint">הגדלה בשתי אצבעות · הקשה כפולה להגדלה או לאיפוס</span></div>`;addX(lb,closeLightbox);
@@ -571,7 +572,7 @@ function pinchZoom(img){const host=img.parentElement,pts=new Map();let sc=1,tx=0
   host.addEventListener('pointerup',end);host.addEventListener('pointercancel',end);
   host.addEventListener('wheel',ev=>{ev.preventDefault();sc=clamp(sc*(ev.deltaY<0?1.15:1/1.15),1,6);fix();apply()},{passive:false})}
 function closeLightbox(){const lb=$('#lightbox');lb.hidden=true;lb.innerHTML=''}
-async function openOriginal(r){if(!canSee(r)&&!(await promptUnlock()))return;try{const b=await getFile(r.id,r.ek,r.type),name=r.name&&/\.pdf$/i.test(r.name)?r.name:'קבלה.pdf';
+async function openOriginal(r){if(!canSee(r))return;try{const b=await getFile(r.id,r.ek,r.type),name=r.name&&/\.pdf$/i.test(r.name)?r.name:'קבלה.pdf';
   if(S.dl&&S.dl.open){await S.dl.open({filename:name,data:b});return}if(S.dl){const sv=await S.dl.save({filename:name,data:b});toast((sv&&sv.where)||'הקובץ נשמר');return}toast('פתיחת הקובץ אינה זמינה בתצוגה זו')}
   catch(e){if(!e||e.code!=='declined')toast('לא ניתן לפתוח את הקובץ')}}
 $('#lightbox').addEventListener('click',ev=>{if(ev.target.id==='lightbox')closeLightbox()});
@@ -621,7 +622,7 @@ function openRecList(){
   openSheet(`<h2>הוצאות קבועות</h2>
   <div style="color:var(--muted);font-size:.92rem">הוצאה קבועה נרשמת אוטומטית בכל חודש בתאריך שנקבע, בפעם הראשונה שמישהו פותח את הפנקס באותו יום או אחריו.</div>
   <div class="list">${list.length?list.map(([id,r])=>`<div class="exp" data-rid="${esc(id)}" tabindex="0">
-    <div class="t">${esc(recDesc(r))}</div><div class="a num">${amtHidden()?'🔒':money(calcVat(r.amountEntered,r.vatMode,S.settings.vatRate).gross)}</div>
+    <div class="t">${esc(recDesc(r))}</div><div class="a num">${amtHidden()?'':money(calcVat(r.amountEntered,r.vatMode,S.settings.vatRate).gross)}</div>
     <div class="m">${esc(aptLabel({aptId:r.aptId}))} · כל ${esc(r.day)} בחודש</div><div class="v"></div>
     <div class="chips"><span class="chip cat">${esc(r.category||'')}</span><span class="chip ${r.active?'done':'pend'}">${r.active?'פעילה':'מושהית'}</span>${r.lastMonth?`<span class="chip">נרשמה לאחרונה: ${esc(r.lastMonth.split('-').reverse().join('/'))}</span>`:''}</div></div>`).join(''):'<div class="empty"><b>אין הוצאות קבועות</b>לדוגמה: שכר ניקיון חודשי, חשבון חשמל של חדר המדרגות, אינטרנט למשרד.</div>'}</div>
   <div class="foot"><button type="button" class="btn" id="rl-close">סגירה</button>${S.canWrite?'<button type="button" class="btn primary" id="rl-add">+ הוצאה קבועה חדשה</button>':''}</div>`);
@@ -889,13 +890,13 @@ function renderApts(){{const al=docAlert(S.adocs),b=$('#a-docs');if(b)b.textCont
   if(!entries.length){el.innerHTML='<div class="empty"><b>לא נמצאו דירות</b>נסו חיפוש אחר.</div>';return}
   const blds=[...new Set(entries.map(([,a])=>a.building))];
   el.innerHTML=blds.map(b=>{const items=entries.filter(([,a])=>a.building===b);const t=sum(S.exps.filter(e=>bldOf(e)===b));
-    return `<div class="bld"><button type="button" class="bld-h" data-bh="${esc(b)}" aria-expanded="${S.openBlds.has(b)}"><h2>${esc(b||'ללא בניין')}</h2><span class="chev" aria-hidden="true">⌄</span></button><div class="bld-acts" ${S.openBlds.has(b)?'':'hidden'}><div class="row"><span class="num" style="color:var(--muted);font-size:.9rem">${amtHidden()?'':money(t.gross)+' · '}${t.n} הוצאות</span>${hasCommon(b)?`<button class="btn sm" data-docs="bld:${esc(b)}">📁 מסמכי בניין</button>`:''}<button class="btn sm" data-hist-b="${esc(b)}">היסטוריית בניין</button><button class="btn sm" data-print-b="${esc(b)}">הדפסת היסטוריה</button></div></div>
+    return `<div class="bld"><button type="button" class="bld-h" data-bh="${esc(b)}" aria-expanded="${S.openBlds.has(b)}"><h2>${esc(b||'ללא בניין')}</h2><span class="chev" aria-hidden="true">⌄</span></button><div class="bld-acts" ${S.openBlds.has(b)?'':'hidden'}><div class="row"><span class="num" style="color:var(--muted);font-size:.9rem">${amtHidden()?'':money(t.gross)+' · '}${t.n} הוצאות</span>${hasCommon(b)?`<button class="btn sm" data-docs="bld:${esc(b)}">📁 מסמכי בניין</button>`:''}${amtHidden()?'':`<button class="btn sm" data-hist-b="${esc(b)}">היסטוריית בניין</button><button class="btn sm" data-print-b="${esc(b)}">הדפסת היסטוריה</button>`}</div></div>
     <div class="apts">${items.map(([id,a])=>{const ta=sum(S.exps.filter(e=>e.aptId===id));const row=(k,v,c)=>v?`<dt>${k}</dt><dd>${c?`<span class="num">${esc(v)}</span><button class="copy" data-copy="${esc(v)}">העתקה</button>`:esc(v)}</dd>`:'';
       const addr=[a.building,'דירה '+a.aptNo,a.floor?'קומה '+a.floor:''].filter(Boolean).join(', ');
       return `<details class="apt" data-aid="${esc(id)}" ${S.openApts.has(id)?'open':''}><summary><span class="s-main"><b>דירה ${esc(a.aptNo)}</b>${a.floor?`<span class="s-sub"> · קומה ${esc(a.floor)}</span>`:''}${unitsOf(a).length?`<span class="s-sub"> · מחולקת ל-${unitsOf(a).length}${unitsOf(a).some(u=>u.tenantName)?': '+esc(unitsOf(a).map(u=>u.tenantName).filter(Boolean).join(', ')):''}</span>`:(a.tenantName?`<span class="s-sub"> · ${esc(a.tenantName)}</span>`:'')}</span>${(()=>{const al=docAlert(docsOf(id));return al.e+al.s?`<span class="s-warn" title="מסמכים שפג תוקפם או עומדים לפוג">⚠ ${al.e+al.s}</span>`:''})()}<span class="chev" aria-hidden="true">⌄</span></summary>
       <div class="apt-body"><div class="addr">${esc(addr)}</div><div class="s-amt">${amtHidden()?ta.n+' הוצאות':`סה"כ הוצאות: <span class="num">${money(ta.gross)}</span> · ${ta.n} הוצאות`}</div>${histHTML(id)}
-      <dl>${row('דייר',a.tenantName)}${row('טלפון',a.phone,1)}${row('טלפון נוסף',a.phone2,1)}${row('מונה מים',a.waterMeter,1)}${row('מונה חשמל',a.elecMeter,1)}${row('חוזה חשמל',a.elecContract,1)}${row('מונה גז',a.gasMeter,1)}${row('הערות',a.notes)}</dl>${unitsOf(a).map(u=>{const tu=sum(S.exps.filter(e=>e.aptId===id&&e.unitId===u.id));return `<div class="unit"><div class="unit-h"><b>${esc(u.name||'יחידה')}</b><span class="num" style="color:var(--muted);font-size:.85rem">${amtHidden()?'':money(tu.gross)+' · '}${tu.n} הוצאות</span></div><dl>${row('דייר',u.tenantName)}${row('טלפון',u.phone,1)}${row('טלפון נוסף',u.phone2,1)}${row('מונה מים משני',u.waterSub,1)}${row('מונה חשמל משני',u.elecSub,1)}${row('הערות',u.notes)}</dl><div class="acts"><button class="btn ghost sm" data-docs="${esc(id+'|'+u.id)}">📁 מסמכים (${docsOf(id+'|'+u.id).length})</button><button class="btn ghost sm" data-hist="${esc(id+'|'+u.id)}">היסטוריה</button></div></div>`}).join('')}
-      <div class="acts"><button class="btn ghost sm" data-docs="${esc(id)}">📁 מסמכים (${docsOf(id).length})</button>${S.canWrite?`<button class="btn ghost sm" data-edit="${esc(id)}">עריכה</button>`:''}<button class="btn ghost sm" data-hist="${esc(id)}">היסטוריה</button><button class="btn ghost sm" data-print="${esc(id)}">הדפסה</button>${S.canWrite?`<button class="btn ghost sm danger" data-del="${esc(id)}">מחיקה</button>`:''}</div></div></details>`}).join('')}</div></div>`}).join('');
+      <dl>${row('דייר',a.tenantName)}${row('טלפון',a.phone,1)}${row('טלפון נוסף',a.phone2,1)}${row('מונה מים',a.waterMeter,1)}${row('מונה חשמל',a.elecMeter,1)}${row('חוזה חשמל',a.elecContract,1)}${row('מונה גז',a.gasMeter,1)}${row('הערות',a.notes)}</dl>${unitsOf(a).map(u=>{const tu=sum(S.exps.filter(e=>e.aptId===id&&e.unitId===u.id));return `<div class="unit"><div class="unit-h"><b>${esc(u.name||'יחידה')}</b><span class="num" style="color:var(--muted);font-size:.85rem">${amtHidden()?'':money(tu.gross)+' · '}${tu.n} הוצאות</span></div><dl>${row('דייר',u.tenantName)}${row('טלפון',u.phone,1)}${row('טלפון נוסף',u.phone2,1)}${row('מונה מים משני',u.waterSub,1)}${row('מונה חשמל משני',u.elecSub,1)}${row('הערות',u.notes)}</dl><div class="acts"><button class="btn ghost sm" data-docs="${esc(id+'|'+u.id)}">📁 מסמכים (${docsOf(id+'|'+u.id).length})</button>${amtHidden()?'':`<button class="btn ghost sm" data-hist="${esc(id+'|'+u.id)}">היסטוריה</button>`}</div></div>`}).join('')}
+      <div class="acts"><button class="btn ghost sm" data-docs="${esc(id)}">📁 מסמכים (${docsOf(id).length})</button>${S.canWrite?`<button class="btn ghost sm" data-edit="${esc(id)}">עריכה</button>`:''}${amtHidden()?'':`<button class="btn ghost sm" data-hist="${esc(id)}">היסטוריה</button><button class="btn ghost sm" data-print="${esc(id)}">הדפסה</button>`}${S.canWrite?`<button class="btn ghost sm danger" data-del="${esc(id)}">מחיקה</button>`:''}</div></div></details>`}).join('')}</div></div>`}).join('');
   el.querySelectorAll('[data-bh]').forEach(h=>h.addEventListener('click',()=>{const b=h.dataset.bh,acts=h.nextElementSibling;acts.hidden=!acts.hidden;h.setAttribute('aria-expanded',String(!acts.hidden));if(acts.hidden)S.openBlds.delete(b);else S.openBlds.add(b)}));
   el.querySelectorAll('details.apt').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)S.openApts.add(d.dataset.aid);else S.openApts.delete(d.dataset.aid)}));
   el.querySelectorAll('[data-docs]').forEach(b=>b.addEventListener('click',ev=>{ev.preventDefault();openDocs(b.dataset.docs)}));
@@ -1048,8 +1049,8 @@ function renderKindList(keep){const v=S.sheetView;if(!v)return;const K=KIND[v.k]
    <div style="color:var(--muted);font-size:.9rem">${v.k==='fuel'?'נכנס לסכום הממתין להחזר, ולא לסיכום ההוצאות על הדירות.':'נכנס לסיכום ההוצאות ולא לסכום ההחזר. ללא שיוך לדירה או לבניין.'}</div>
    <div class="row"><label class="fld" style="flex:1 1 160px">חודש<input type="month" id="k-month" value="${esc(v.month||'')}"></label><button type="button" class="btn sm" id="k-all">${v.month?'כל ההיסטוריה':'החודש'}</button></div>
    <div class="totals">${amtHidden()?kindLockedTotals(v):totalsHTML(t,v.k==='fuel'?['ממתין להחזר',`<span class="num">${money(pend.gross)}</span>`]:null)}</div>
-   <div class="row">${S.canWrite?`<button type="button" class="btn primary" id="k-add">${K.add}</button>`:''}<button type="button" class="btn" id="k-zip" ${rc||amtHidden()?'':'disabled'}>${amtHidden()?'🔒 הורדת קבלות (ZIP)':'הורדת '+rc+' קבלות (ZIP)'}</button>${v.k==='fuel'&&S.canWrite&&pend.n?`<button type="button" class="btn" id="k-ref">סימון ${pend.n} כ"הוחזר"</button>`:''}</div>
-   <div class="list">${list.length?list.map(e=>`<div class="exp" data-kid="${esc(e.id)}" tabindex="0"><div class="t">${esc(e.description||K.one)}</div>${e._locked?`<div class="a num">🔒</div><div class="m">${esc(fmtMonth(e.month))}</div><div class="v num"></div>`:`<div class="a num">${money(e.gross)}</div><div class="m">${esc(fdate(e.date))}${e.notes?' · '+esc(e.notes):''}</div><div class="v num">מע"מ ${money(e.vat)}</div>`}<div class="chips">${v.k==='fuel'?`<span class="chip ${e.status==='refunded'?'done':'pend'}">${e.status==='refunded'?'הוחזר':'ממתין להחזר'}</span>`:'<span class="chip">ללא החזר</span>'}${(e.receipts||[]).length?`<span class="chip">📎 ${e.receipts.length} קבלה</span>`:''}</div></div>`).join(''):`<div class="empty"><b>אין רשומות${v.month?' בחודש הזה':''}</b>${S.canWrite?'לחצו על "'+K.add+'" כדי להוסיף.':''}</div>`}</div>`,keep);
+   <div class="row">${S.canWrite?`<button type="button" class="btn primary" id="k-add">${K.add}</button>`:''}<button type="button" class="btn" id="k-zip" ${rc?'':'disabled'} ${amtHidden()?'hidden':''}>הורדת ${rc} קבלות (ZIP)</button>${v.k==='fuel'&&S.canWrite&&pend.n&&!amtHidden()?`<button type="button" class="btn" id="k-ref">סימון ${pend.n} כ"הוחזר"</button>`:''}</div>
+   <div class="list">${list.length?list.map(e=>`<div class="exp" data-kid="${esc(e.id)}" tabindex="0"><div class="t">${esc(e.description||K.one)}</div>${e._locked?`<div class="a num"></div><div class="m">${esc(fmtMonth(e.month))}</div><div class="v num"></div>`:`<div class="a num">${money(e.gross)}</div><div class="m">${esc(fdate(e.date))}${e.notes?' · '+esc(e.notes):''}</div><div class="v num">מע"מ ${money(e.vat)}</div>`}<div class="chips">${v.k==='fuel'?`<span class="chip ${e.status==='refunded'?'done':'pend'}">${e.status==='refunded'?'הוחזר':'ממתין להחזר'}</span>`:'<span class="chip">ללא החזר</span>'}${(e.receipts||[]).length?`<span class="chip">📎 ${e.receipts.length} קבלה</span>`:''}</div></div>`).join(''):`<div class="empty"><b>אין רשומות${v.month?' בחודש הזה':''}</b>${S.canWrite?'לחצו על "'+K.add+'" כדי להוסיף.':''}</div>`}</div>`,keep);
   S.sheetView=v;
   $('#k-month').addEventListener('change',ev=>{S.sheetView.month=ev.target.value;renderKindList(true)});
   $('#k-all').addEventListener('click',()=>{S.sheetView.month=v.month?'':nowM();renderKindList(true)});
@@ -1057,7 +1058,7 @@ function renderKindList(keep){const v=S.sheetView;if(!v)return;const K=KIND[v.k]
   $('#k-zip').addEventListener('click',()=>zipKind(v.k,list,$('#k-zip'),v.month));
   const rf=$('#k-ref');if(rf)armConfirm(rf,'לאשר? לחצו שוב',async()=>{if(!(await needUnlock()))return;for(const e of list.filter(x=>x.status!=='refunded')){try{await setRefunded(K.col,e)}catch(err){}}toast('סומן כהוחזר')});
   $$('#sheet-card [data-kid]').forEach(el=>{const o=()=>openKind(v.k,el.dataset.kid);el.addEventListener('click',o);el.addEventListener('keydown',ev=>{if(ev.key==='Enter')o()})})}
-function openKind(k,id){{const x=id&&kindList(k).find(y=>y.id===id);if(x&&x._locked){promptUnlock().then(ok=>{if(ok)openKind(k,id)});return}}const K=KIND[k],e=id?kindList(k).find(x=>x.id===id):null;if(id&&!e)return;const ro=!S.canWrite;
+function openKind(k,id){{const x=id&&kindList(k).find(y=>y.id===id);if(x&&x._locked){viewLocked(x,()=>openKindList(k),KIND[k].one);return}}const K=KIND[k],e=id?kindList(k).find(x=>x.id===id):null;if(id&&!e)return;const ro=!S.canWrite;
   S.sheetView=null;draftReceipts=e?(e.receipts||[]).slice():[];freshUploads=[];
   openSheet(`<h2>${e?'עריכת '+K.one:K.add.replace('+ ','')}</h2><form id="kf" class="list" novalidate>
    <div class="two"><label class="fld">תאריך<input type="date" id="f-date" value="${esc(e?e.date:today())}"></label>
@@ -1511,7 +1512,7 @@ function recomputeTotals(){TQ=TQ.then(async()=>{if(!unlocked()||!S.db)return;con
 function aggTotals(m){const T={};Object.entries(S.totals||{}).forEach(([k,v])=>{if(m&&k!==m)return;TKEYS.forEach(x=>T[x]=r2((T[x]||0)+(+v[x]||0)))});return T}
 function lockedTotals(m){const T=aggTotals(m),g=k=>+T[k]||0;
   $('#e-totals').innerHTML=totalsHTML({gross:r2(g('eG')+g('oG')),vat:r2(g('eV')+g('oV')),net:r2(g('eN')+g('oN')),n:g('eC')+g('oC')},['ממתין להחזר',`<span class="num">${money(r2(g('eP')+g('fP')))}</span>`]);
-  const ex=$('#e-extra');if(ex)ex.innerHTML=[g('oC')?`כולל ${g('oC')} הוצאות אחרות (<span class="num">${money(g('oG'))}</span>)`:'',g('fC')?`דלק${m?' החודש':''}: <span class="num">${money(g('fG'))}</span>${g('fP')?`, מתוכו ממתין להחזר <span class="num">${money(g('fP'))}</span>`:''}`:'',`<span class="lock-note">🔒 פירוט הסכומים מוצפן</span>`].filter(Boolean).join(' · ')}
+  const ex=$('#e-extra');if(ex)ex.innerHTML=[g('oC')?`כולל ${g('oC')} הוצאות אחרות (<span class="num">${money(g('oG'))}</span>)`:'',g('fC')?`דלק${m?' החודש':''}: <span class="num">${money(g('fG'))}</span>${g('fP')?`, מתוכו ממתין להחזר <span class="num">${money(g('fP'))}</span>`:''}`:''].filter(Boolean).join(' · ')}
 function kindLockedTotals(v){const T=aggTotals(v.month),g=k=>+T[k]||0,p=v.k==='fuel'?'f':'o';return totalsHTML({gross:g(p+'G'),vat:g(p+'V'),net:g(p+'N'),n:g(p+'C')},v.k==='fuel'?['ממתין להחזר',`<span class="num">${money(g('fP'))}</span>`]:null)}
 
 /* decrypt layer */
@@ -1539,19 +1540,21 @@ async function cryptoUnlock(pw){const c=CR.cfg;if(!c)return false;let pk;try{pk=
   await afterUnlock(pk);setTimeout(migrateAll,300);return true}
 function lock(){CR.priv=null;CR.pk=null;DEC={};Object.values(FURL).forEach(u=>{try{URL.revokeObjectURL(u)}catch(e){}});FURL={};PLAIN={};
   if(!$('#sheet').hidden)closeSheet();closeLightbox();rebuildRecs(true);if(S.tab==='rep')showTab('exp');rerenderAll()}
-function updLockBtn(){const b=$('#lock-btn');if(!b)return;b.hidden=!cryptoOn();b.textContent=unlocked()?'🔓 פתוח':'🔒 נעול';b.setAttribute('aria-label',unlocked()?'נעילת המידע המוצפן':'פתיחת המידע המוצפן')}
+function applyLockUI(){const h=amtHidden(),q=x=>$(x);const rb=q('nav.tabs button[data-tab="rep"]');if(rb)rb.hidden=h;const bp=q('#b-run');if(bp&&bp.closest('.panel'))bp.closest('.panel').hidden=h;
+  const er=q('#e-rec');if(er)er.hidden=h;const cp=q('#cr-panel');if(cp)cp.hidden=h;const mi=q('#cr-mini');if(mi)mi.hidden=!h;if(h&&S.tab==='rep')showTab('exp')}
+function updLockBtn(){applyLockUI();const b=$('#lock-btn');if(!b)return;b.hidden=true;b.textContent=unlocked()?'🔓 פתוח':'🔒 נעול';b.setAttribute('aria-label',unlocked()?'נעילת המידע המוצפן':'פתיחת המידע המוצפן')}
 function cmodal(html){let m=$('#cmodal');if(!m){m=document.createElement('div');m.id='cmodal';m.className='confirm';document.body.appendChild(m)}
   m.onclick=null;m.innerHTML=`<div class="cf-card" role="dialog" aria-modal="true">${html}</div>`;m.hidden=false;return{m,close:()=>{m.hidden=true;m.innerHTML='';m.onclick=null}}}
 const btnRow=h=>`<div class="row" style="justify-content:flex-start">${h}</div>`;
 var unlockP=null;
 function promptUnlock(){if(!cryptoOn()||unlocked())return Promise.resolve(true);if(unlockP)return unlockP;
-  unlockP=new Promise(res=>{const {m,close}=cmodal(`<p>🔒 פתיחת המידע המוצפן</p><div style="color:var(--muted);font-size:.9rem">סכומים, בעלי מקצוע, תאריכים מדויקים, קבלות ודוחות מוצפנים. הקלידו את הסיסמה החזקה כדי לפתוח אותם במכשיר הזה.</div>
-    <label class="fld">סיסמה חזקה<input type="password" id="ul-pw" autocomplete="current-password"></label><div class="notice warn" id="ul-err" hidden></div>
+  unlockP=new Promise(res=>{const {m,close}=cmodal(`<p>🔒</p>
+    <label class="fld">סיסמה<input type="password" id="ul-pw" autocomplete="current-password"></label><div class="notice warn" id="ul-err" hidden></div>
     ${btnRow('<button type="button" class="btn primary" id="ul-ok">פתיחה</button><button type="button" class="btn" id="ul-no">ביטול</button>')}
     <button type="button" class="linkbtn" id="ul-rec">שכחתי את הסיסמה – פתיחה עם מפתח שחזור</button>`);
     const done=v=>{close();unlockP=null;res(v)};$('#ul-no').onclick=()=>done(false);m.onclick=ev=>{if(ev.target===m)done(false)};
     const go=async()=>{const pw=$('#ul-pw').value;if(!pw)return;const b=$('#ul-ok');b.disabled=true;b.textContent='פותח…';const ok=await cryptoUnlock(pw);
-      if(ok){toast('🔓 המידע נפתח');done(true)}else{b.disabled=false;b.textContent='פתיחה';const er=$('#ul-err');er.hidden=false;er.textContent='הסיסמה שגויה.'}};
+      if(ok){toast('🔓 נפתח');done(true)}else{b.disabled=false;b.textContent='פתיחה';const er=$('#ul-err');er.hidden=false;er.textContent='הסיסמה שגויה.'}};
     $('#ul-ok').onclick=go;$('#ul-pw').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();go()}});
     $('#ul-rec').onclick=()=>{close();recoveryFlow().then(v=>{unlockP=null;res(v)})};setTimeout(()=>{const i=$('#ul-pw');if(i)i.focus()},60)});return unlockP}
 function needUnlock(){return promptUnlock()}
@@ -1596,7 +1599,7 @@ function renderCryptoSet(){const b=$('#cr-body');if(!b)return;
   if(!cryptoOn()){b.innerHTML=`<div style="color:var(--muted);font-size:.92rem">כשההצפנה פעילה, סכומי ההוצאות, בעלי המקצוע, התאריכים המדויקים, מספרי החשבוניות, ההערות והקבלות נשמרים בשרת מוצפנים. בלי הסיסמה החזקה אף אחד לא יכול לקרוא אותם. גלויים רק: הדירה, סוג ומהות העבודה, חודש ושנה, וסיכומים כלליים (סה"כ, מע"מ, ממתין להחזר). תעודות אחריות וחוזים נשארים גלויים.</div>${S.canWrite?'<div class="row"><button type="button" class="btn primary" id="cr-setup">🔐 הפעלת הצפנה</button></div>':''}`;
     const s=$('#cr-setup');if(s)s.onclick=setupFlow;return}
   const u=unlocked(),c=CR.cfg;
-  b.innerHTML=`<div class="notice ${u?'':'warn'}" style="margin:0">${u?'🔓 המידע פתוח במכשיר הזה. הוא יינעל כשתלחצו "נעילה", כשהאפליקציה תיסגר, או אחרי 15 דקות שהאפליקציה ברקע.':'🔒 המידע המוצפן נעול. רישום הוצאות והעלאת קבלות עובדים כרגיל. לצפייה בפרטים, בקבלות, בדוחות ובגיבוי צריך את הסיסמה החזקה.'}</div>
+  b.innerHTML=`<div class="notice ${u?'':'warn'}" style="margin:0">${u?'🔓 המידע פתוח במכשיר הזה. הוא יינעל כשתלחצו "נעילה", כשהאפליקציה תיסגר, בהתנתקות, או אחרי 10 דקות שהאפליקציה ברקע. כל עוד משתמשים בה על המסך – היא לא תינעל.':'🔒 המידע המוצפן נעול. רישום הוצאות והעלאת קבלות עובדים כרגיל. לצפייה בפרטים, בקבלות, בדוחות ובגיבוי צריך את הסיסמה החזקה.'}</div>
    <div class="row">${u?'<button type="button" class="btn" id="cr-lock">🔒 נעילה עכשיו</button><button type="button" class="btn" id="cr-chg">שינוי סיסמה</button><button type="button" class="btn" id="cr-newrec">מפתח שחזור חדש</button>':'<button type="button" class="btn primary" id="cr-open">🔓 פתיחה בסיסמה</button><button type="button" class="btn" id="cr-rec">שכחתי סיסמה – מפתח שחזור</button>'}</div>
    <div style="color:var(--muted);font-size:.85rem">ההצפנה הופעלה ב-${esc(fdate(tsDate(c.createdAt)))}${c.changedAt&&c.changedAt!==c.createdAt?' · הסיסמה שונתה ב-'+esc(fdate(tsDate(c.changedAt))):''}</div>`;
   const on=(id,fn)=>{const x=$(id);if(x)x.onclick=fn};
@@ -1618,17 +1621,17 @@ async function migrateAll(){if(migrateAll.busy||!unlocked()||!S.canWrite||!S.ass
   close();migrateAll.busy=false;toast(fail?`ההצפנה הושלמה חלקית (${fail} רשומות יוצפנו בפעם הבאה)`:'כל המידע הקיים הוצפן');recomputeTotals()}
 
 /* views while locked */
-function viewLocked(e){S.sheetView=null;openSheet(`<h2>${esc(e.description||e.category||'הוצאה')}</h2>
-   <div class="view-amt"><b class="num">🔒</b><span class="chip ${e.status==='refunded'?'done':'pend'}">${e.status==='refunded'?'הוחזר':'ממתין להחזר'}</span></div>
-   <dl class="view-dl">${[['חודש',fmtMonth(e.month)],['דירה',aptLabel(e)],['סוג',e.category]].filter(x=>x[1]).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-   <div class="notice" style="margin:0">🔒 הסכום, בעל המקצוע, התאריך המדויק, ההערות והקבלות מוצפנים.</div>
-   <div class="foot"><span></span><div class="row"><button type="button" class="btn" id="v-close">סגירה</button><button type="button" class="btn primary" id="v-open">🔓 פתיחה בסיסמה</button></div></div>`);
-  $('#v-close').onclick=closeSheet;$('#v-open').onclick=async()=>{if(await promptUnlock())viewExpense(e.id)}}
+function viewLocked(e,back,title){S.sheetView=null;const kd=!!back,st=e.status==='refunded'?'הוחזר':'ממתין להחזר';
+  openSheet(`<h2>${esc(e.description||e.category||title||'הוצאה')}</h2>
+   ${e.status?`<div class="view-amt"><span class="chip ${e.status==='refunded'?'done':'pend'}">${st}</span></div>`:''}
+   <dl class="view-dl">${[['חודש',fmtMonth(e.month)],['דירה',kd?'':aptLabel(e)],['סוג',e.category]].filter(x=>x[1]).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+   <div class="foot"><span></span><div class="row"><button type="button" class="btn" id="v-close">${kd?'חזרה לרשימה':'סגירה'}</button></div></div>`);
+  $('#v-close').onclick=()=>{if(back)back();else closeSheet()}}
 S.openHist=new Set();
 function histHTML(id){const l=S.exps.filter(e=>e.aptId===id).sort((a,b)=>(b.date||b.month||'').localeCompare(a.date||a.month||''));if(!l.length)return '';
   return `<details class="ahist" data-ah="${esc(id)}" ${S.openHist.has(id)?'open':''}><summary>🛠 היסטוריית תיקונים (${l.length})</summary><div class="ahist-l">${l.slice(0,40).map(e=>`<button type="button" class="ahist-r" data-vx="${esc(e.id)}"><span class="num">${esc(fmtMonth(monthOf(e)))}</span><span class="d">${esc(e.description||e.category||'הוצאה')}${e.unitId?' · '+esc(unitName(id,e.unitId,e.unitLabel||'')):''}</span>${e._locked||amtHidden()?'':`<span class="num">${money(e.gross)}</span>`}</button>`).join('')}${l.length>40?`<div style="color:var(--muted);font-size:.85rem">ועוד ${l.length-40} – בלשונית הדוחות</div>`:''}</div></details>`}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)CR.hid=Date.now();else{if(CR.hid&&unlocked()&&Date.now()-CR.hid>15*60e3){lock();toast('🔒 הפנקס ננעל אוטומטית')}CR.hid=0}});
-{const lb=$('#lock-btn');if(lb)lb.addEventListener('click',()=>{if(unlocked()){lock();toast('🔒 ננעל')}else promptUnlock()})}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)CR.hid=Date.now();else{if(CR.hid&&unlocked()&&Date.now()-CR.hid>10*60e3)lock();CR.hid=0}});
+{const mi=$('#cr-mini');if(mi)mi.addEventListener('click',()=>promptUnlock().then(ok=>{if(ok&&S.tab==='set')renderCryptoSet()}))}
 
 /* ---------- boot ---------- */
 function applyWrite(){$$('[data-w]').forEach(b=>b.hidden=!S.canWrite);$('#fab').hidden=!(S.tab==='exp'&&S.canWrite);$('#s-addcat').hidden=!S.canWrite}
