@@ -145,6 +145,10 @@ textarea{min-height:70px;resize:vertical}
 .apt>summary:hover{background:var(--surface-2)}
 .apt .s-main{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .apt .s-sub{color:var(--muted)}
+.ahist{margin:8px 0;border:1px solid var(--line);border-radius:10px;padding:6px 10px}.ahist summary{cursor:pointer;font-weight:700;font-size:.92rem}
+.ahist-l{display:grid;gap:2px;margin-top:6px}.ahist-r{display:flex;gap:10px;align-items:baseline;text-align:start;background:none;border:0;border-bottom:1px solid var(--line);padding:7px 2px;font:inherit;color:inherit;cursor:pointer;min-width:0;width:100%}.ahist-r .d{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec-key{font-size:1.2rem;font-weight:800;letter-spacing:.05em;text-align:center;padding:12px;border:2px dashed var(--accent);border-radius:12px;user-select:all;word-break:break-all}
+.lock-note{color:var(--muted);font-size:.82rem}
 .apt .s-amt{color:var(--accent);font-weight:700;font-size:.92rem}
 .apt .chev{color:var(--muted);font-size:1.1rem;line-height:1;transition:transform .15s}
 .apt[open] .chev{transform:rotate(180deg)}
@@ -273,7 +277,7 @@ a.btn{text-decoration:none}
     <div class="brand">
       <h1>פנקס הוצאות תחזוקה</h1>
       <button type="button" class="sub who-btn" id="who"></button>
-      <span class="acct-btns"><button type="button" class="btn sm exitbtn" id="app-exit" hidden aria-label="סגירת האפליקציה">⏻ סגירת האפליקציה</button></span>
+      <span class="acct-btns"><button type="button" class="btn sm" id="lock-btn" hidden>🔒 נעול</button><button type="button" class="btn sm exitbtn" id="app-exit" hidden aria-label="סגירת האפליקציה">⏻ סגירת האפליקציה</button></span>
     </div>
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="exp" aria-selected="true">הוצאות</button>
@@ -350,6 +354,10 @@ a.btn{text-decoration:none}
       <div class="catlist" id="s-cats"></div>
       <div class="row"><input id="s-newcat" placeholder="סוג הוצאה חדש" style="flex:1 1 200px;width:auto"><button class="btn" id="s-addcat">הוספה</button></div>
       <div><button class="btn primary" id="s-save" data-w>שמירת הגדרות</button></div>
+    </div>
+    <div class="panel" id="cr-panel">
+      <div><b style="font-size:1.05rem">🔐 הצפנת מידע רגיש</b></div>
+      <div id="cr-body" class="list"></div>
     </div>
     <div class="panel">
       <div><b style="font-size:1.05rem">🔍 זיהוי אוטומטי של קבלות</b><div style="color:var(--muted);font-size:.92rem">אחרי סריקה או צירוף תמונה, האפליקציה קוראת את הקבלה וממלאת לבד תאריך, סכום, ספק ואחריות. הזיהוי נעשה בתוך המכשיר עצמו, והסריקות לא נשלחות לשום מקום.</div></div>
@@ -434,7 +442,7 @@ function armConfirm(btn,label,fn){btn.addEventListener('click',()=>{if(btn.class
   btn._orig=btn.textContent;btn.textContent=label;btn.classList.add('armed');setTimeout(()=>{if(btn.classList.contains('armed')){btn.classList.remove('armed');btn.textContent=btn._orig}},4000)})}
 
 /* ---------- tabs ---------- */
-function showTab(t){S.tab=t;try{window.scrollTo({left:0,top:0})}catch(e){window.scrollTo(0,0)}$$('nav.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
+function showTab(t){if(t==='rep'&&amtHidden()){promptUnlock().then(ok=>{if(ok)showTab('rep')});return}S.tab=t;try{window.scrollTo({left:0,top:0})}catch(e){window.scrollTo(0,0)}$$('nav.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
   ['exp','apt','rep','notes','set'].forEach(v=>$('#v-'+v).hidden=v!==t);if(t==='notes')renderNotes();$('#fab').hidden=!(t==='exp'&&S.canWrite);
   if(t==='rep')renderRep();if(t==='set')renderSet();if(t==='apt')renderApts();if(t==='exp')renderExp()}
 $$('nav.tabs button').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
@@ -446,20 +454,21 @@ $('#e-month').value=nowM();
 function expMatches(e,q){if(!q)return true;q=q.toLowerCase();return [e.contractor,e.description,e.category,aptLabel(e),e.invoiceNo].some(v=>String(v||'').toLowerCase().includes(q))}
 function renderExp(){
   const m=$('#e-month').value,st=$('#e-status').value,q=$('#e-q').value.trim();
-  const list=S.exps.filter(e=>(!m||String(e.date||'').startsWith(m))&&(!st||e.status===st)&&expMatches(e,q)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0));
-  const ql=q.toLowerCase(),oth=S.other.filter(e=>(!m||String(e.date||'').startsWith(m))&&!st&&(!ql||[e.description,e.notes].some(v=>String(v||'').toLowerCase().includes(ql))));
-  const fu=S.fuel.filter(e=>!m||String(e.date||'').startsWith(m)),fuP=sum(fu.filter(e=>e.status!=='refunded')),fuPend=fu.filter(e=>e.status!=='refunded');
+  const list=S.exps.filter(e=>(!m||String(e.date||e.month||'').startsWith(m))&&(!st||e.status===st)&&expMatches(e,q)).sort((a,b)=>(b.date||b.month||'').localeCompare(a.date||a.month||'')||(b.createdAt||0)-(a.createdAt||0));
+  const ql=q.toLowerCase(),oth=S.other.filter(e=>(!m||String(e.date||e.month||'').startsWith(m))&&!st&&(!ql||[e.description,e.notes].some(v=>String(v||'').toLowerCase().includes(ql))));
+  const fu=S.fuel.filter(e=>!m||String(e.date||e.month||'').startsWith(m)),fuP=sum(fu.filter(e=>e.status!=='refunded')),fuPend=fu.filter(e=>e.status!=='refunded');
   const t0=sum(list),to=sum(oth),t={gross:r2(t0.gross+to.gross),vat:r2(t0.vat+to.vat),net:r2(t0.net+to.net),n:t0.n+to.n},pend=sum(list.filter(e=>e.status!=='refunded'));
   $('#e-totals').innerHTML=totalsHTML(t,['ממתין להחזר',`<span class="num">${money(r2(pend.gross+fuP.gross))}</span>`]);
   $('#e-extra').innerHTML=(to.n||fu.length)?[to.n?`כולל ${to.n} הוצאות אחרות (<span class="num">${money(to.gross)}</span>)`:'',fu.length?`דלק${m?' החודש':''}: <span class="num">${money(sum(fu).gross)}</span>${fuP.n?`, מתוכו ממתין להחזר <span class="num">${money(fuP.gross)}</span>`:''}`:''].filter(Boolean).join(' · '):'';
+  if(amtHidden())lockedTotals(m);
   const bulk=$('#e-bulk');bulk.innerHTML='';
   if(S.canWrite&&(pend.n+fuP.n)&&m){const b=document.createElement('button');b.className='btn sm';b.textContent=`סימון ${pend.n+fuP.n} הוצאות החודש כ"הוחזר"${fuP.n?' (כולל דלק)':''}`;bulk.appendChild(b);
-    armConfirm(b,'לאשר? לחצו שוב',async()=>{for(const e of list.filter(x=>x.status!=='refunded')){try{await S.db.doc('expenses/'+e.id).update({status:'refunded',refundedAt:today()})}catch(err){}}for(const e of fuPend){try{await S.db.doc('fuel/'+e.id).update({status:'refunded',refundedAt:today()})}catch(err){}}toast('סומן כהוחזר')})}
+    armConfirm(b,'לאשר? לחצו שוב',async()=>{if(!(await needUnlock()))return;for(const e of list.filter(x=>x.status!=='refunded')){try{await setRefunded('expenses',e)}catch(err){}}for(const e of fuPend){try{await setRefunded('fuel',e)}catch(err){}}toast('סומן כהוחזר')})}
   {const lb=S.settings.lastBackup,days=lb?Math.floor((Date.now()-new Date(lb).getTime())/864e5):null;
    if(S.exps.length&&(days===null||days>31)){const n=document.createElement('button');n.className='btn sm';n.textContent=days===null?'עדיין לא בוצע גיבוי – לגיבוי מלא':'הגיבוי האחרון לפני '+days+' ימים – לגיבוי מלא';n.addEventListener('click',()=>showTab('set'));bulk.appendChild(n)}}
   const el=$('#e-list');
   if(!list.length){el.innerHTML=S.exps.length?`<div class="empty"><b>אין הוצאות שמתאימות לסינון</b>נסו חודש אחר או נקו את החיפוש.</div>`:`<div class="empty"><b>עדיין לא נרשמו הוצאות</b>כל הוצאה תופיע כאן עם הסכום, הדירה, בעל המקצוע והקבלה. ${Object.keys(S.apts).length?'לחצו על "+ הוצאה חדשה" כדי להתחיל.':'מומלץ להתחיל בהוספת הדירות בלשונית "דירות ובניינים".'}</div>`;return}
-  el.innerHTML=list.map(e=>`<div class="erow" data-id="${esc(e.id)}" tabindex="0" role="button"><span class="d">${esc(e.description||e.category||'הוצאה')}</span><span class="p num">${money(e.gross)}</span></div>`).join('');
+  el.innerHTML=list.map(e=>`<div class="erow" data-id="${esc(e.id)}" tabindex="0" role="button"><span class="d">${esc(e.description||e.category||'הוצאה')}</span><span class="p num">${e._locked?'🔒 '+esc(fmtMonth(e.month)):money(e.gross)}</span></div>`).join('');
   el.querySelectorAll('.erow').forEach(c=>{const open=()=>viewExpense(c.dataset.id);c.addEventListener('click',open);c.addEventListener('keydown',ev=>{if(ev.key==='Enter')open()})});
 }
 
@@ -472,7 +481,7 @@ function aptOptions(sel){let h='<option value="">— בחרו דירה —</opti
   buildings().forEach(b=>{h+=`<optgroup label="${esc(b)}">`+(hasCommon(b)||sel==='bld:'+b?`<option value="bld:${esc(b)}" ${sel==='bld:'+b?'selected':''}>${esc(b)} · שטח משותף / כללי</option>`:'');
     aptsSorted().filter(([,a])=>a.building===b).forEach(([id,a])=>h+=`<option value="${esc(id)}" ${sel===id?'selected':''}>דירה ${esc(a.aptNo)}${a.tenantName?' – '+esc(a.tenantName):''}</option>`);h+='</optgroup>'});
   if(sel&&sel!=='office'&&!sel.startsWith('bld:')&&!S.apts[sel])h+=`<option value="${esc(sel)}" selected>(דירה שנמחקה)</option>`;return h}
-function openExpense(id){
+function openExpense(id){{const x=id&&S.exps.find(y=>y.id===id);if(x&&x._locked){promptUnlock().then(ok=>{if(ok)openExpense(id)});return}}
   const e=id?S.exps.find(x=>x.id===id):null;if(id&&!e)return;
   const ro=!S.canWrite;draftReceipts=e?(e.receipts||[]).slice():[];freshUploads=[];const war=e?S.adocs.find(x=>x.id==='exp-'+e.id):null;
   const cats=[...new Set([...S.settings.categories.filter(c=>c!=='תיקונים קטנים'),'תיקונים קלים','הוצאות משרד'])];if(e&&e.category&&!cats.includes(e.category))cats.push(e.category);
@@ -517,13 +526,13 @@ function openExpense(id){
   const fsn=$('#f-scan');if(fsn)fsn.addEventListener('change',()=>{const f=fsn.files[0];fsn.value='';if(f)scanOpen(f)});
   const fi=$('#f-file');if(fi)fi.addEventListener('change',()=>uploadFiles([...fi.files]).then(()=>fi.value=''));
   $('#f-cancel').addEventListener('click',cancelExpense);
-  if($('#f-del'))armConfirm($('#f-del'),'למחוק? לחצו שוב',async()=>{try{await S.db.doc('expenses/'+e.id).delete();for(const r of (e.receipts||[])){for(const id of [r.id,r.preview].filter(Boolean)){if(!assetFree(id,e))continue;try{await S.assets&&S.assets.delete(id)}catch(x){}}}closeSheet();toast('ההוצאה נמחקה')}catch(err){showErr('המחיקה נכשלה. נסו שוב.')}});
+  if($('#f-del'))armConfirm($('#f-del'),'למחוק? לחצו שוב',async()=>{try{await S.db.doc('expenses/'+e.id).delete();totalsChange('expenses',e,null);for(const r of (e.receipts||[])){for(const id of [r.id,r.preview].filter(Boolean)){if(!assetFree(id,e))continue;try{await S.assets&&S.assets.delete(id)}catch(x){}}}closeSheet();toast('ההוצאה נמחקה')}catch(err){showErr('המחיקה נכשלה. נסו שוב.')}});
   $('#ef').addEventListener('submit',ev=>{ev.preventDefault();saveExpense(e)});
 }
 function showErr(m){const x=$('#f-err');if(x){x.hidden=false;x.className='notice warn';x.textContent=m}}
 function renderReceipts(ro){const box=$('#f-rc');if(!box)return;
   box.innerHTML=draftReceipts.length?draftReceipts.map((r,i)=>{const pid=r.type==='application/pdf'?r.preview:r.id;return `<div class="rc" data-i="${i}" role="button" tabindex="0" aria-label="צפייה בקבלה">${pid?`<img data-blob="${esc(pid)}" alt="קבלה">`:'<span>קבלה</span>'}${r.type==='application/pdf'?'<span class="rc-tag">PDF</span>':''}${ro?'':`<button type="button" class="x" data-x="${i}" aria-label="מחיקת הקבלה">✕</button>`}</div>`}).join(''):'<span style="color:var(--muted);font-size:.9rem">לא צורפו קבלות</span>';
-  box.querySelectorAll('img[data-blob]').forEach(im=>S.assets.objectUrl(im.dataset.blob).then(u=>im.src=u).catch(()=>im.replaceWith(document.createTextNode('קבלה'))));
+  box.querySelectorAll('img[data-blob]').forEach(im=>{const r=draftReceipts[+im.closest('.rc').dataset.i]||{},pid=im.dataset.blob,ek=pid===r.preview?r.pek:r.ek;fileUrl(pid,ek,pid===r.preview?'image/jpeg':r.type).then(u=>im.src=u).catch(()=>im.replaceWith(document.createTextNode(ek&&!unlocked()?'🔒 קבלה':'קבלה')))});
   box.querySelectorAll('.rc').forEach(el=>{const open=()=>openReceipt(draftReceipts[+el.dataset.i]);el.addEventListener('keydown',ev=>{if(ev.key==='Enter')open()});
     el.addEventListener('click',async ev=>{const xb=ev.target.closest('[data-x]');if(xb){ev.stopPropagation();if(!(await askConfirm('למחוק את הקבלה הזו?','מחיקה')))return;
       const r=draftReceipts.splice(+xb.dataset.x,1)[0];if(r&&S.assets)[r.id,r.preview].filter(Boolean).forEach(id=>{if(freshUploads.includes(id))S.assets.delete(id).catch(()=>{})});renderReceipts(ro);return}open()})})}
@@ -534,14 +543,14 @@ async function shrink(file){if(!file.type.startsWith('image/')||file.size<2.5e6)
   try{const bmp=await createImageBitmap(file);const sc=Math.min(1,2400/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
     return await new Promise(res=>c.toBlob(b=>res(b||file),'image/jpeg',.88))}catch(e){return file}}
 async function uploadFiles(files){const btn=$('#f-save');if(btn)btn.disabled=true;
-  for(const f of files){try{toast('מעלה קבלה…');const blob=await shrink(f);const type=blob.type||f.type||'image/jpeg';const r=await S.assets.upload(blob,{type});draftReceipts.push({id:r.id,type:r.contentType,name:f.name});freshUploads.push(r.id);S.ocrLast=[blob,type]}
+  for(const f of files){try{toast('מעלה קבלה…');const blob=await shrink(f);const type=blob.type||f.type||'image/jpeg';const r=await putFile(blob,type);draftReceipts.push(recEntry(r,f.name));freshUploads.push(r.id);S.ocrLast=[blob,type]}
     catch(err){showErr(err&&err.code==='too_large'?'הקובץ גדול מדי (עד 20MB).':err&&err.code==='unsupported_type'?'סוג קובץ לא נתמך. אפשר תמונה או PDF.':'העלאת הקבלה נכשלה. נסו שוב.')}}
   if(btn)btn.disabled=false;renderReceipts(false);if(S.ocrLast&&ocrAuto()){const l=S.ocrLast;S.ocrLast=null;ocrRun(l[0],l[1])}}
 function cancelExpense(){if(S.assets)freshUploads.forEach(id=>S.assets.delete(id).catch(()=>{}));freshUploads=[];closeSheet()}
-async function openReceipt(r){if(!r)return;const lb=$('#lightbox'),isPdf=r.type==='application/pdf',vid=isPdf?r.preview:r.id;
+async function openReceipt(r){if(!r)return;if(!canSee(r)&&!(await promptUnlock()))return;const lb=$('#lightbox'),isPdf=r.type==='application/pdf',vid=isPdf?r.preview:r.id;
   if(isPdf&&!vid)return openOriginal(r);
   lb.innerHTML='<div class="lb-msg">טוען קבלה…</div>';lb.hidden=false;addX(lb,closeLightbox);
-  try{const u=await S.assets.objectUrl(vid);lb.innerHTML=`<div class="lb-scroll"><img src="${u}" alt="קבלה" class="lb-img"></div><div class="lb-bar">${isPdf?'<button type="button" class="btn" id="lb-orig">פתיחת קובץ ה-PDF</button>':''}<span class="lb-hint">הגדלה בשתי אצבעות · הקשה כפולה להגדלה או לאיפוס</span></div>`;addX(lb,closeLightbox);
+  try{const u=await fileUrl(vid,vid===r.preview?r.pek:r.ek,vid===r.preview?'image/jpeg':r.type);lb.innerHTML=`<div class="lb-scroll"><img src="${u}" alt="קבלה" class="lb-img"></div><div class="lb-bar">${isPdf?'<button type="button" class="btn" id="lb-orig">פתיחת קובץ ה-PDF</button>':''}<span class="lb-hint">הגדלה בשתי אצבעות · הקשה כפולה להגדלה או לאיפוס</span></div>`;addX(lb,closeLightbox);
     pinchZoom(lb.querySelector('.lb-img'));const o=$('#lb-orig');if(o)o.addEventListener('click',()=>openOriginal(r))}
   catch(e){lb.innerHTML='<div class="lb-msg">לא ניתן לטעון את הקבלה</div>';addX(lb,closeLightbox)}}
 function pinchZoom(img){const host=img.parentElement,pts=new Map();let sc=1,tx=0,ty=0,start=null,lastTap=0;
@@ -562,7 +571,7 @@ function pinchZoom(img){const host=img.parentElement,pts=new Map();let sc=1,tx=0
   host.addEventListener('pointerup',end);host.addEventListener('pointercancel',end);
   host.addEventListener('wheel',ev=>{ev.preventDefault();sc=clamp(sc*(ev.deltaY<0?1.15:1/1.15),1,6);fix();apply()},{passive:false})}
 function closeLightbox(){const lb=$('#lightbox');lb.hidden=true;lb.innerHTML=''}
-async function openOriginal(r){try{const b=await S.assets.fetchBlob(r.id),name=r.name&&/\.pdf$/i.test(r.name)?r.name:'קבלה.pdf';
+async function openOriginal(r){if(!canSee(r)&&!(await promptUnlock()))return;try{const b=await getFile(r.id,r.ek,r.type),name=r.name&&/\.pdf$/i.test(r.name)?r.name:'קבלה.pdf';
   if(S.dl&&S.dl.open){await S.dl.open({filename:name,data:b});return}if(S.dl){const sv=await S.dl.save({filename:name,data:b});toast((sv&&sv.where)||'הקובץ נשמר');return}toast('פתיחת הקובץ אינה זמינה בתצוגה זו')}
   catch(e){if(!e||e.code!=='declined')toast('לא ניתן לפתוח את הקובץ')}}
 $('#lightbox').addEventListener('click',ev=>{if(ev.target.id==='lightbox')closeLightbox()});
@@ -576,7 +585,7 @@ async function saveExpense(old){
     status:$('#f-st').value,refundedAt:$('#f-st').value==='refunded'?(old&&old.refundedAt||today()):'',notes:$('#f-notes').value.trim(),receipts:draftReceipts,
     createdAt:old?old.createdAt||Date.now():Date.now(),createdBy:old?(old.createdBy||''):(S.uid||''),updatedAt:Date.now(),updatedBy:S.uid||''};
   const btn=$('#f-save');btn.disabled=true;
-  try{const ref=old?S.db.doc('expenses/'+old.id):S.db.collection('expenses').doc();await ref.set(doc);
+  try{const ref=old?S.db.doc('expenses/'+old.id):S.db.collection('expenses').doc();await ref.set(await sealRecord('expenses',doc,ref.id));totalsChange('expenses',old,doc);
     const wid='exp-'+ref.id,hadW=S.adocs.some(x=>x.id===wid);
     if($('#f-war').checked){const wm=+$('#f-wm').value||12,oldW=S.adocs.find(x=>x.id===wid);
       try{await S.db.doc('adocs/'+wid).set({aptId,unitId:doc.unitId||'',type:'warranty',date,product:$('#f-wprod').value.trim()||doc.description||doc.category,vendor:doc.contractor,warrantyMonths:wm,expiry:addMonths(date,wm),notes:(oldW&&oldW.notes)||'נוצר מקבלה של הוצאה',receipts:draftReceipts,fromExpense:ref.id,createdAt:oldW?oldW.createdAt||Date.now():Date.now(),createdBy:oldW?(oldW.createdBy||''):(S.uid||''),updatedAt:Date.now(),updatedBy:S.uid||''})}catch(err){toast('ההוצאה נשמרה, אבל רישום האחריות נכשל')}}
@@ -597,11 +606,11 @@ async function runRecurring(){
       while(ym<=cur){const date=dayIn(ym,r.day);if(date>t)break;
         const eid='rec-'+id+'-'+ym;
         if(!S.exps.some(e=>e.id===eid)){const c=calcVat(r.amountEntered,r.vatMode,S.settings.vatRate);const a=S.apts[r.aptId];
-          await S.db.doc('expenses/'+eid).set({date,aptId:r.aptId,building:r.aptId==='office'?'משרד':r.aptId.startsWith('bld:')?r.aptId.slice(4):(a?a.building:''),
+          await S.db.doc('expenses/'+eid).set(await recSeal(eid,{date,aptId:r.aptId,building:r.aptId==='office'?'משרד':r.aptId.startsWith('bld:')?r.aptId.slice(4):(a?a.building:''),
             aptLabel:r.aptId==='office'?'הוצאות משרד':r.aptId.startsWith('bld:')?r.aptId.slice(4)+' · שטח משותף':(a?a.building+' · דירה '+a.aptNo:''),
             category:r.category||'',contractor:r.contractor||'',description:r.description||'',amountEntered:r2(r.amountEntered),vatMode:r.vatMode||'incl',vatRate:+S.settings.vatRate,
             gross:c.gross,vat:c.vat,net:c.net,invoiceNo:'',status:'pending',refundedAt:'',notes:r.notes||'',receipts:[],recurringId:id,
-            createdAt:Date.now(),createdBy:S.uid||'',updatedAt:Date.now(),updatedBy:S.uid||''});made++}
+            createdAt:Date.now(),createdBy:S.uid||'',updatedAt:Date.now(),updatedBy:S.uid||''}));made++}
         last=ym;ym=ymNext(ym)}
       if(last&&last!==r.lastMonth){try{await S.db.doc('recurring/'+id).update({lastMonth:last})}catch(e){}}}
     if(made)toast(made===1?'נוספה הוצאה קבועה אחת':'נוספו '+made+' הוצאות קבועות');
@@ -612,7 +621,7 @@ function openRecList(){
   openSheet(`<h2>הוצאות קבועות</h2>
   <div style="color:var(--muted);font-size:.92rem">הוצאה קבועה נרשמת אוטומטית בכל חודש בתאריך שנקבע, בפעם הראשונה שמישהו פותח את הפנקס באותו יום או אחריו.</div>
   <div class="list">${list.length?list.map(([id,r])=>`<div class="exp" data-rid="${esc(id)}" tabindex="0">
-    <div class="t">${esc(recDesc(r))}</div><div class="a num">${money(calcVat(r.amountEntered,r.vatMode,S.settings.vatRate).gross)}</div>
+    <div class="t">${esc(recDesc(r))}</div><div class="a num">${amtHidden()?'🔒':money(calcVat(r.amountEntered,r.vatMode,S.settings.vatRate).gross)}</div>
     <div class="m">${esc(aptLabel({aptId:r.aptId}))} · כל ${esc(r.day)} בחודש</div><div class="v"></div>
     <div class="chips"><span class="chip cat">${esc(r.category||'')}</span><span class="chip ${r.active?'done':'pend'}">${r.active?'פעילה':'מושהית'}</span>${r.lastMonth?`<span class="chip">נרשמה לאחרונה: ${esc(r.lastMonth.split('-').reverse().join('/'))}</span>`:''}</div></div>`).join(''):'<div class="empty"><b>אין הוצאות קבועות</b>לדוגמה: שכר ניקיון חודשי, חשבון חשמל של חדר המדרגות, אינטרנט למשרד.</div>'}</div>
   <div class="foot"><button type="button" class="btn" id="rl-close">סגירה</button>${S.canWrite?'<button type="button" class="btn primary" id="rl-add">+ הוצאה קבועה חדשה</button>':''}</div>`);
@@ -716,8 +725,8 @@ async function confirmInternal(){
   if(!window.jspdf||!window.jspdf.jsPDF)return irErr('רכיב יצירת ה-PDF לא נטען. רעננו את הדף ונסו שוב.');
   if(!S.assets)return irErr('צירוף קבצים זמין רק למי שהוזמן לדף בהרשאת עריכה.');
   const ok=$('#ir-ok');ok.disabled=true;ok.textContent='מפיק PDF…';
-  try{const blob=await makeReceiptPdf(d);const r=await S.assets.upload(blob,{type:'application/pdf'});
-    freshUploads.push(r.id);let pid='';if(blob.previewJpeg){try{const pv=await S.assets.upload(blob.previewJpeg,{type:'image/jpeg'});pid=pv.id;freshUploads.push(pid)}catch(e){}}draftReceipts.push({id:r.id,type:'application/pdf',name:'קבלה פנימית '+d.no+'.pdf',internal:true,preview:pid||undefined});
+  try{const blob=await makeReceiptPdf(d);const r=await putFile(blob,'application/pdf');
+    freshUploads.push(r.id);let pid='';let pek='';if(blob.previewJpeg){try{const pv=await putFile(blob.previewJpeg,'image/jpeg');pid=pv.id;pek=pv.ek||'';freshUploads.push(pid)}catch(e){}}draftReceipts.push(Object.assign(recEntry(r,'קבלה פנימית '+d.no+'.pdf',pid,pek),{internal:true}));
     $('#f-date').value=d.date;$('#f-con').value=d.con;$('#f-desc').value=d.desc;$('#f-amount').value=d.amt;$('#f-vm').value='none';if(!$('#f-inv').value)$('#f-inv').value=d.no;
     $('#f-vm').dispatchEvent(new Event('change'));renderReceipts(false);$('#ir').hidden=true;toast('הקבלה הפנימית צורפה. לחצו "שמירה" לשמירת ההוצאה.')}
   catch(e){ok.disabled=false;ok.textContent='אישור וצירוף PDF';irErr('יצירת הקבלה נכשלה. נסו שוב.')}}
@@ -726,7 +735,7 @@ async function confirmInternal(){
 const SC={src:null,W:0,H:0,q:null,rot:0,mode:'doc',pdf:true,free:false,warped:null,final:null,view:null,drag:null};
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 async function uploadReady(blob,type,name,preview){const btn=$('#f-save');if(btn)btn.disabled=true;
-  try{if(!S.assets)throw new Error('אין חיבור לשמירת קבצים');toast('מעלה קבלה…');const r=await S.assets.upload(blob,{type});freshUploads.push(r.id);let pid='';if(preview){try{const pv=await S.assets.upload(preview,{type:'image/jpeg'});pid=pv.id;freshUploads.push(pid)}catch(e){}}draftReceipts.push(pid?{id:r.id,type:r.contentType||type,name,preview:pid}:{id:r.id,type:r.contentType||type,name});renderReceipts(false);toast('הקבלה צורפה');if(ocrAuto())ocrRun(preview||blob,preview?'image/jpeg':type)}
+  try{if(!S.assets)throw new Error('אין חיבור לשמירת קבצים');toast('מעלה קבלה…');const r=await putFile(blob,type);freshUploads.push(r.id);let pid='',pek='';if(preview){try{const pv=await putFile(preview,'image/jpeg');pid=pv.id;pek=pv.ek||'';freshUploads.push(pid)}catch(e){}}draftReceipts.push(recEntry(r,name,pid,pek));renderReceipts(false);toast('הקבלה צורפה');if(ocrAuto())ocrRun(preview||blob,preview?'image/jpeg':type)}
   catch(err){showErr('העלאת הקבלה נכשלה: '+((err&&err.message)||err||'שגיאה לא ידועה'))}if(btn)btn.disabled=false}
 function scanOpen(file){const url=URL.createObjectURL(file),im=new Image();
   im.onload=()=>{URL.revokeObjectURL(url);const s=Math.min(1,3000/Math.max(im.naturalWidth,im.naturalHeight));
@@ -880,21 +889,23 @@ function renderApts(){{const al=docAlert(S.adocs),b=$('#a-docs');if(b)b.textCont
   if(!entries.length){el.innerHTML='<div class="empty"><b>לא נמצאו דירות</b>נסו חיפוש אחר.</div>';return}
   const blds=[...new Set(entries.map(([,a])=>a.building))];
   el.innerHTML=blds.map(b=>{const items=entries.filter(([,a])=>a.building===b);const t=sum(S.exps.filter(e=>bldOf(e)===b));
-    return `<div class="bld"><button type="button" class="bld-h" data-bh="${esc(b)}" aria-expanded="${S.openBlds.has(b)}"><h2>${esc(b||'ללא בניין')}</h2><span class="chev" aria-hidden="true">⌄</span></button><div class="bld-acts" ${S.openBlds.has(b)?'':'hidden'}><div class="row"><span class="num" style="color:var(--muted);font-size:.9rem">${money(t.gross)} · ${t.n} הוצאות</span>${hasCommon(b)?`<button class="btn sm" data-docs="bld:${esc(b)}">📁 מסמכי בניין</button>`:''}<button class="btn sm" data-hist-b="${esc(b)}">היסטוריית בניין</button><button class="btn sm" data-print-b="${esc(b)}">הדפסת היסטוריה</button></div></div>
+    return `<div class="bld"><button type="button" class="bld-h" data-bh="${esc(b)}" aria-expanded="${S.openBlds.has(b)}"><h2>${esc(b||'ללא בניין')}</h2><span class="chev" aria-hidden="true">⌄</span></button><div class="bld-acts" ${S.openBlds.has(b)?'':'hidden'}><div class="row"><span class="num" style="color:var(--muted);font-size:.9rem">${amtHidden()?'':money(t.gross)+' · '}${t.n} הוצאות</span>${hasCommon(b)?`<button class="btn sm" data-docs="bld:${esc(b)}">📁 מסמכי בניין</button>`:''}<button class="btn sm" data-hist-b="${esc(b)}">היסטוריית בניין</button><button class="btn sm" data-print-b="${esc(b)}">הדפסת היסטוריה</button></div></div>
     <div class="apts">${items.map(([id,a])=>{const ta=sum(S.exps.filter(e=>e.aptId===id));const row=(k,v,c)=>v?`<dt>${k}</dt><dd>${c?`<span class="num">${esc(v)}</span><button class="copy" data-copy="${esc(v)}">העתקה</button>`:esc(v)}</dd>`:'';
       const addr=[a.building,'דירה '+a.aptNo,a.floor?'קומה '+a.floor:''].filter(Boolean).join(', ');
       return `<details class="apt" data-aid="${esc(id)}" ${S.openApts.has(id)?'open':''}><summary><span class="s-main"><b>דירה ${esc(a.aptNo)}</b>${a.floor?`<span class="s-sub"> · קומה ${esc(a.floor)}</span>`:''}${unitsOf(a).length?`<span class="s-sub"> · מחולקת ל-${unitsOf(a).length}${unitsOf(a).some(u=>u.tenantName)?': '+esc(unitsOf(a).map(u=>u.tenantName).filter(Boolean).join(', ')):''}</span>`:(a.tenantName?`<span class="s-sub"> · ${esc(a.tenantName)}</span>`:'')}</span>${(()=>{const al=docAlert(docsOf(id));return al.e+al.s?`<span class="s-warn" title="מסמכים שפג תוקפם או עומדים לפוג">⚠ ${al.e+al.s}</span>`:''})()}<span class="chev" aria-hidden="true">⌄</span></summary>
-      <div class="apt-body"><div class="addr">${esc(addr)}</div><div class="s-amt">סה"כ הוצאות: <span class="num">${money(ta.gross)}</span> · ${ta.n} הוצאות</div>
-      <dl>${row('דייר',a.tenantName)}${row('טלפון',a.phone,1)}${row('טלפון נוסף',a.phone2,1)}${row('מונה מים',a.waterMeter,1)}${row('מונה חשמל',a.elecMeter,1)}${row('חוזה חשמל',a.elecContract,1)}${row('מונה גז',a.gasMeter,1)}${row('הערות',a.notes)}</dl>${unitsOf(a).map(u=>{const tu=sum(S.exps.filter(e=>e.aptId===id&&e.unitId===u.id));return `<div class="unit"><div class="unit-h"><b>${esc(u.name||'יחידה')}</b><span class="num" style="color:var(--muted);font-size:.85rem">${money(tu.gross)} · ${tu.n} הוצאות</span></div><dl>${row('דייר',u.tenantName)}${row('טלפון',u.phone,1)}${row('טלפון נוסף',u.phone2,1)}${row('מונה מים משני',u.waterSub,1)}${row('מונה חשמל משני',u.elecSub,1)}${row('הערות',u.notes)}</dl><div class="acts"><button class="btn ghost sm" data-docs="${esc(id+'|'+u.id)}">📁 מסמכים (${docsOf(id+'|'+u.id).length})</button><button class="btn ghost sm" data-hist="${esc(id+'|'+u.id)}">היסטוריה</button></div></div>`}).join('')}
+      <div class="apt-body"><div class="addr">${esc(addr)}</div><div class="s-amt">${amtHidden()?ta.n+' הוצאות':`סה"כ הוצאות: <span class="num">${money(ta.gross)}</span> · ${ta.n} הוצאות`}</div>${histHTML(id)}
+      <dl>${row('דייר',a.tenantName)}${row('טלפון',a.phone,1)}${row('טלפון נוסף',a.phone2,1)}${row('מונה מים',a.waterMeter,1)}${row('מונה חשמל',a.elecMeter,1)}${row('חוזה חשמל',a.elecContract,1)}${row('מונה גז',a.gasMeter,1)}${row('הערות',a.notes)}</dl>${unitsOf(a).map(u=>{const tu=sum(S.exps.filter(e=>e.aptId===id&&e.unitId===u.id));return `<div class="unit"><div class="unit-h"><b>${esc(u.name||'יחידה')}</b><span class="num" style="color:var(--muted);font-size:.85rem">${amtHidden()?'':money(tu.gross)+' · '}${tu.n} הוצאות</span></div><dl>${row('דייר',u.tenantName)}${row('טלפון',u.phone,1)}${row('טלפון נוסף',u.phone2,1)}${row('מונה מים משני',u.waterSub,1)}${row('מונה חשמל משני',u.elecSub,1)}${row('הערות',u.notes)}</dl><div class="acts"><button class="btn ghost sm" data-docs="${esc(id+'|'+u.id)}">📁 מסמכים (${docsOf(id+'|'+u.id).length})</button><button class="btn ghost sm" data-hist="${esc(id+'|'+u.id)}">היסטוריה</button></div></div>`}).join('')}
       <div class="acts"><button class="btn ghost sm" data-docs="${esc(id)}">📁 מסמכים (${docsOf(id).length})</button>${S.canWrite?`<button class="btn ghost sm" data-edit="${esc(id)}">עריכה</button>`:''}<button class="btn ghost sm" data-hist="${esc(id)}">היסטוריה</button><button class="btn ghost sm" data-print="${esc(id)}">הדפסה</button>${S.canWrite?`<button class="btn ghost sm danger" data-del="${esc(id)}">מחיקה</button>`:''}</div></div></details>`}).join('')}</div></div>`}).join('');
   el.querySelectorAll('[data-bh]').forEach(h=>h.addEventListener('click',()=>{const b=h.dataset.bh,acts=h.nextElementSibling;acts.hidden=!acts.hidden;h.setAttribute('aria-expanded',String(!acts.hidden));if(acts.hidden)S.openBlds.delete(b);else S.openBlds.add(b)}));
   el.querySelectorAll('details.apt').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)S.openApts.add(d.dataset.aid);else S.openApts.delete(d.dataset.aid)}));
   el.querySelectorAll('[data-docs]').forEach(b=>b.addEventListener('click',ev=>{ev.preventDefault();openDocs(b.dataset.docs)}));
+  el.querySelectorAll('[data-vx]').forEach(b=>b.addEventListener('click',ev=>{ev.preventDefault();viewExpense(b.dataset.vx)}));
+  el.querySelectorAll('details.ahist').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)S.openHist.add(d.dataset.ah);else S.openHist.delete(d.dataset.ah)}));
   el.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>openApt(b.dataset.edit)));
   el.querySelectorAll('[data-hist]').forEach(b=>b.addEventListener('click',()=>goHist({apt:b.dataset.hist})));
   el.querySelectorAll('[data-hist-b]').forEach(b=>b.addEventListener('click',()=>goHist({bld:b.dataset.histB})));
-  el.querySelectorAll('[data-print]').forEach(b=>b.addEventListener('click',()=>{const a=S.apts[b.dataset.print];printReport(S.exps.filter(e=>e.aptId===b.dataset.print),'היסטוריית הוצאות – '+a.building+' דירה '+a.aptNo,'כל ההיסטוריה','category')}));
-  el.querySelectorAll('[data-print-b]').forEach(b=>b.addEventListener('click',()=>printReport(S.exps.filter(e=>bldOf(e)===b.dataset.printB),'היסטוריית הוצאות – '+b.dataset.printB,'כל ההיסטוריה','apt')));
+  el.querySelectorAll('[data-print]').forEach(b=>b.addEventListener('click',async()=>{if(!(await needUnlock()))return;const a=S.apts[b.dataset.print];printReport(S.exps.filter(e=>e.aptId===b.dataset.print),'היסטוריית הוצאות – '+a.building+' דירה '+a.aptNo,'כל ההיסטוריה','category')}));
+  el.querySelectorAll('[data-print-b]').forEach(b=>b.addEventListener('click',async()=>{if(!(await needUnlock()))return;printReport(S.exps.filter(e=>bldOf(e)===b.dataset.printB),'היסטוריית הוצאות – '+b.dataset.printB,'כל ההיסטוריה','apt')}));
   el.querySelectorAll('[data-del]').forEach(b=>armConfirm(b,'למחוק? לחצו שוב',async()=>{try{await S.db.doc('apartments/'+b.dataset.del).delete();toast('הדירה נמחקה (ההוצאות שלה נשמרות)')}catch(e){toast('המחיקה נכשלה')}}));
   el.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast('הועתק')}catch(e){const r=document.createRange();r.selectNodeContents(b.previousElementSibling);const s=getSelection();s.removeAllRanges();s.addRange(r)}}));
 }
@@ -989,7 +1000,7 @@ const xl=v=>v?'="'+String(v).replace(/"/g,'')+'"':'';
 function csvText(header,rows){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';return '﻿'+[header.map(q).join(','),...rows.map(r=>r.map(q).join(','))].join('\r\n')}
 function folderOf(e){if(e.aptId==='office')return 'משרד';const b=safe(bldOf(e)||'ללא בניין');
   if(e.aptId&&e.aptId.startsWith('bld:'))return b+'/שטח משותף';const a=S.apts[e.aptId];return b+'/'+safe(a?'דירה '+a.aptNo:String(e.aptLabel||'דירה').split(' · ').pop())+(e.unitId?'/'+safe(unitName(e.aptId,e.unitId,e.unitLabel||'יחידה')):'')}
-async function runBackup(btn){
+async function runBackup(btn){if(!(await needUnlock()))return;
   if(!window.JSZip){toast('רכיב הגיבוי לא נטען. רעננו את הדף.');return}
   if(!S.dl){toast('הורדה אינה זמינה בתצוגה זו');return}
   const orig=btn.textContent;btn.disabled=true;
@@ -1001,14 +1012,14 @@ async function runBackup(btn){
     for(const {e,r} of all){i++;btn.textContent=`מוריד קבלות ${i}/${all.length}…`;
       const folder=folderOf(e),base=safe((e.category||'הוצאה')+' '+fdate(e.date).replace(/\//g,'-')),ext=extOf(r.type);
       let name=base+'.'+ext,k=2;while(used.has(folder+'/'+name))name=base+' ('+(k++)+').'+ext;used.add(folder+'/'+name);
-      try{root.file(folder+'/'+name,await S.assets.fetchBlob(r.id));if(!paths.has(e.id))paths.set(e.id,[]);paths.get(e.id).push(folder+'/'+name)}
+      try{root.file(folder+'/'+name,await getFile(r.id,r.ek,r.type));if(!paths.has(e.id))paths.set(e.id,[]);paths.get(e.id).push(folder+'/'+name)}
       catch(err){missing.push(folder+'/'+name)}}
     for(const [k,folder] of [['fuel','דלק'],['other','הוצאות אחרות']]){const K=KIND[k],L=kindList(k);
       for(const e of L)for(const r of (e.receipts||[])){btn.textContent='מוריד קבלות '+K.title+'…';const base=safe(K.one+' '+fdate(e.date).replace(/\//g,'-')),ext=extOf(r.type);let name=base+'.'+ext,n=2;while(used.has(folder+'/'+name))name=base+' ('+(n++)+').'+ext;used.add(folder+'/'+name);
-        try{root.file(folder+'/'+name,await S.assets.fetchBlob(r.id))}catch(err){missing.push(folder+'/'+name)}}
+        try{root.file(folder+'/'+name,await getFile(r.id,r.ek,r.type))}catch(err){missing.push(folder+'/'+name)}}
       root.file(K.title+'.csv',csvText(['תאריך','תיאור','נטו','מעמ','סהכ','סטטוס','הערות'],L.map(e=>[fdate(e.date),e.description,e.net,e.vat,e.gross,k==='fuel'?(e.status==='refunded'?'הוחזר':'ממתין להחזר'):'ללא החזר',e.notes])))}
     for(const d of S.adocs){const folder=folderOf(d)+'/מסמכים';for(const r of (d.receipts||[])){btn.textContent='מוריד מסמכים…';const base=safe((DOCT[d.type]||'מסמך')+' '+(d.product||'')+' '+fdate(d.date).replace(/\//g,'-')),ext=extOf(r.type);let name=base+'.'+ext,n=2;while(used.has(folder+'/'+name))name=base+' ('+(n++)+').'+ext;used.add(folder+'/'+name);
-      try{root.file(folder+'/'+name,await S.assets.fetchBlob(r.id))}catch(err){missing.push(folder+'/'+name)}}}
+      try{root.file(folder+'/'+name,await getFile(r.id,r.ek,r.type))}catch(err){missing.push(folder+'/'+name)}}}
     if(S.adocs.length)root.file('מסמכים ואחריות.csv',csvText(['שייך ל','סוג','מוצר / נושא','ספק','תאריך','בתוקף עד','מצב','הערות'],S.adocs.map(d=>{const st=docStatus(d);return[aptLabel(d),DOCT[d.type]||'',d.product,d.vendor,fdate(d.date),fdate(d.expiry),st?st.txt:'',d.notes]})));
     root.file('הוצאות.csv',csvText(['תאריך','כתובת / בניין','דירה ודייר','סוג הוצאה','מהות העבודה','בעל מקצוע','מס חשבונית','נטו','מעמ','סהכ','סטטוס','תאריך החזר','הערות','קבצי קבלות'],
       exps.map(e=>[fdate(e.date),bldOf(e),aptShort(e),e.category,e.description,e.contractor,e.invoiceNo,e.net,e.vat,e.gross,e.status==='refunded'?'הוחזר':'ממתין להחזר',fdate(e.refundedAt),e.notes,(paths.get(e.id)||[]).join(' | ')])));
@@ -1031,22 +1042,22 @@ const KIND={fuel:{col:'fuel',title:'הוצאות דלק',one:'תדלוק',add:'+
 function kindList(k){return k==='fuel'?S.fuel:S.other}
 function openKindList(k,month){const prev=S.sheetView;S.sheetView={k,month:month!==undefined?month:(prev&&prev.k===k?prev.month:nowM())};renderKindList(false)}
 function renderKindList(keep){const v=S.sheetView;if(!v)return;const K=KIND[v.k];
-  const list=kindList(v.k).filter(e=>!v.month||String(e.date||'').startsWith(v.month)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0));
+  const list=kindList(v.k).filter(e=>!v.month||String(e.date||e.month||'').startsWith(v.month)).sort((a,b)=>(b.date||b.month||'').localeCompare(a.date||a.month||'')||(b.createdAt||0)-(a.createdAt||0));
   const t=sum(list),pend=sum(list.filter(e=>e.status!=='refunded')),rc=list.reduce((n,e)=>n+(e.receipts||[]).length,0);
   openSheet(`<h2>${K.icon} ${K.title}</h2>
    <div style="color:var(--muted);font-size:.9rem">${v.k==='fuel'?'נכנס לסכום הממתין להחזר, ולא לסיכום ההוצאות על הדירות.':'נכנס לסיכום ההוצאות ולא לסכום ההחזר. ללא שיוך לדירה או לבניין.'}</div>
    <div class="row"><label class="fld" style="flex:1 1 160px">חודש<input type="month" id="k-month" value="${esc(v.month||'')}"></label><button type="button" class="btn sm" id="k-all">${v.month?'כל ההיסטוריה':'החודש'}</button></div>
-   <div class="totals">${totalsHTML(t,v.k==='fuel'?['ממתין להחזר',`<span class="num">${money(pend.gross)}</span>`]:null)}</div>
-   <div class="row">${S.canWrite?`<button type="button" class="btn primary" id="k-add">${K.add}</button>`:''}<button type="button" class="btn" id="k-zip" ${rc?'':'disabled'}>הורדת ${rc} קבלות (ZIP)</button>${v.k==='fuel'&&S.canWrite&&pend.n?`<button type="button" class="btn" id="k-ref">סימון ${pend.n} כ"הוחזר"</button>`:''}</div>
-   <div class="list">${list.length?list.map(e=>`<div class="exp" data-kid="${esc(e.id)}" tabindex="0"><div class="t">${esc(e.description||K.one)}</div><div class="a num">${money(e.gross)}</div><div class="m">${esc(fdate(e.date))}${e.notes?' · '+esc(e.notes):''}</div><div class="v num">מע"מ ${money(e.vat)}</div><div class="chips">${v.k==='fuel'?`<span class="chip ${e.status==='refunded'?'done':'pend'}">${e.status==='refunded'?'הוחזר':'ממתין להחזר'}</span>`:'<span class="chip">ללא החזר</span>'}${(e.receipts||[]).length?`<span class="chip">📎 ${e.receipts.length} קבלה</span>`:''}</div></div>`).join(''):`<div class="empty"><b>אין רשומות${v.month?' בחודש הזה':''}</b>${S.canWrite?'לחצו על "'+K.add+'" כדי להוסיף.':''}</div>`}</div>`,keep);
+   <div class="totals">${amtHidden()?kindLockedTotals(v):totalsHTML(t,v.k==='fuel'?['ממתין להחזר',`<span class="num">${money(pend.gross)}</span>`]:null)}</div>
+   <div class="row">${S.canWrite?`<button type="button" class="btn primary" id="k-add">${K.add}</button>`:''}<button type="button" class="btn" id="k-zip" ${rc||amtHidden()?'':'disabled'}>${amtHidden()?'🔒 הורדת קבלות (ZIP)':'הורדת '+rc+' קבלות (ZIP)'}</button>${v.k==='fuel'&&S.canWrite&&pend.n?`<button type="button" class="btn" id="k-ref">סימון ${pend.n} כ"הוחזר"</button>`:''}</div>
+   <div class="list">${list.length?list.map(e=>`<div class="exp" data-kid="${esc(e.id)}" tabindex="0"><div class="t">${esc(e.description||K.one)}</div>${e._locked?`<div class="a num">🔒</div><div class="m">${esc(fmtMonth(e.month))}</div><div class="v num"></div>`:`<div class="a num">${money(e.gross)}</div><div class="m">${esc(fdate(e.date))}${e.notes?' · '+esc(e.notes):''}</div><div class="v num">מע"מ ${money(e.vat)}</div>`}<div class="chips">${v.k==='fuel'?`<span class="chip ${e.status==='refunded'?'done':'pend'}">${e.status==='refunded'?'הוחזר':'ממתין להחזר'}</span>`:'<span class="chip">ללא החזר</span>'}${(e.receipts||[]).length?`<span class="chip">📎 ${e.receipts.length} קבלה</span>`:''}</div></div>`).join(''):`<div class="empty"><b>אין רשומות${v.month?' בחודש הזה':''}</b>${S.canWrite?'לחצו על "'+K.add+'" כדי להוסיף.':''}</div>`}</div>`,keep);
   S.sheetView=v;
   $('#k-month').addEventListener('change',ev=>{S.sheetView.month=ev.target.value;renderKindList(true)});
   $('#k-all').addEventListener('click',()=>{S.sheetView.month=v.month?'':nowM();renderKindList(true)});
   const add=$('#k-add');if(add)add.addEventListener('click',()=>openKind(v.k,null));
   $('#k-zip').addEventListener('click',()=>zipKind(v.k,list,$('#k-zip'),v.month));
-  const rf=$('#k-ref');if(rf)armConfirm(rf,'לאשר? לחצו שוב',async()=>{for(const e of list.filter(x=>x.status!=='refunded')){try{await S.db.doc(K.col+'/'+e.id).update({status:'refunded',refundedAt:today()})}catch(err){}}toast('סומן כהוחזר')});
+  const rf=$('#k-ref');if(rf)armConfirm(rf,'לאשר? לחצו שוב',async()=>{if(!(await needUnlock()))return;for(const e of list.filter(x=>x.status!=='refunded')){try{await setRefunded(K.col,e)}catch(err){}}toast('סומן כהוחזר')});
   $$('#sheet-card [data-kid]').forEach(el=>{const o=()=>openKind(v.k,el.dataset.kid);el.addEventListener('click',o);el.addEventListener('keydown',ev=>{if(ev.key==='Enter')o()})})}
-function openKind(k,id){const K=KIND[k],e=id?kindList(k).find(x=>x.id===id):null;if(id&&!e)return;const ro=!S.canWrite;
+function openKind(k,id){{const x=id&&kindList(k).find(y=>y.id===id);if(x&&x._locked){promptUnlock().then(ok=>{if(ok)openKind(k,id)});return}}const K=KIND[k],e=id?kindList(k).find(x=>x.id===id):null;if(id&&!e)return;const ro=!S.canWrite;
   S.sheetView=null;draftReceipts=e?(e.receipts||[]).slice():[];freshUploads=[];
   openSheet(`<h2>${e?'עריכת '+K.one:K.add.replace('+ ','')}</h2><form id="kf" class="list" novalidate>
    <div class="two"><label class="fld">תאריך<input type="date" id="f-date" value="${esc(e?e.date:today())}"></label>
@@ -1069,7 +1080,7 @@ function openKind(k,id){const K=KIND[k],e=id?kindList(k).find(x=>x.id===id):null
   const fi=$('#f-file');if(fi)fi.addEventListener('change',()=>uploadFiles([...fi.files]).then(()=>fi.value=''));
   $('#k-back').addEventListener('click',()=>{if(S.assets)freshUploads.forEach(x=>S.assets.delete(x).catch(()=>{}));freshUploads=[];openKindList(k)});
   const del=$('#f-del');if(del)del.addEventListener('click',async()=>{if(!(await askConfirm('למחוק את הרשומה הזו?','מחיקה')))return;
-    try{await S.db.doc(K.col+'/'+e.id).delete();for(const r of (e.receipts||[]))for(const x of [r.id,r.preview].filter(Boolean)){if(!assetFree(x,e))continue;try{await S.assets.delete(x)}catch(_){}}toast('נמחק');openKindList(k)}catch(err){showErr('המחיקה נכשלה.')}});
+    try{await S.db.doc(K.col+'/'+e.id).delete();totalsChange(K.col,e,null);for(const r of (e.receipts||[]))for(const x of [r.id,r.preview].filter(Boolean)){if(!assetFree(x,e))continue;try{await S.assets.delete(x)}catch(_){}}toast('נמחק');openKindList(k)}catch(err){showErr('המחיקה נכשלה.')}});
   $('#kf').addEventListener('submit',async ev=>{ev.preventDefault();const date=$('#f-date').value,amount=$('#f-amount').value,desc=$('#f-desc').value.trim();
     if(!date)return showErr('נא לבחור תאריך.');if(!(+amount>0))return showErr('נא להזין סכום.');if(k==='other'&&!desc)return showErr('נא לכתוב תיאור להוצאה.');
     const vm=$('#f-vm').value,c=calcVat(amount,vm,S.settings.vatRate);
@@ -1077,15 +1088,15 @@ function openKind(k,id){const K=KIND[k],e=id?kindList(k).find(x=>x.id===id):null
       createdAt:e?e.createdAt||Date.now():Date.now(),createdBy:e?(e.createdBy||''):(S.uid||''),updatedAt:Date.now(),updatedBy:S.uid||''};
     if(k==='fuel'){doc.status=$('#f-st').value;doc.refundedAt=doc.status==='refunded'?(e&&e.refundedAt||today()):''}
     const btn=$('#f-save');btn.disabled=true;
-    try{await (e?S.db.doc(K.col+'/'+e.id):S.db.collection(K.col).doc()).set(doc);
+    try{const kref=e?S.db.doc(K.col+'/'+e.id):S.db.collection(K.col).doc();await kref.set(await sealRecord(K.col,doc,kref.id));totalsChange(K.col,e,doc);
       if(e&&S.assets)(e.receipts||[]).filter(r=>!draftReceipts.some(d=>d.id===r.id)).forEach(r=>[r.id,r.preview].filter(Boolean).filter(x=>assetFree(x,e)).forEach(x=>S.assets.delete(x).catch(()=>{})));
       freshUploads=[];toast('נשמר');openKindList(k,date.slice(0,7))}
     catch(err){btn.disabled=false;showErr('השמירה נכשלה. נסו שוב.')}})}
-async function zipKind(k,list,btn,month){if(!window.JSZip){toast('רכיב ה-ZIP לא נטען. רעננו ונסו שוב.');return}if(!S.dl){toast('הורדה אינה זמינה בתצוגה זו');return}
+async function zipKind(k,list,btn,month){if(!(await needUnlock()))return;list=list.map(e=>kindList(k).find(x=>x.id===e.id)||e);if(!window.JSZip){toast('רכיב ה-ZIP לא נטען. רעננו ונסו שוב.');return}if(!S.dl){toast('הורדה אינה זמינה בתצוגה זו');return}
   const K=KIND[k],orig=btn.textContent;btn.disabled=true;
   try{const zip=new JSZip(),used=new Set(),miss=[];const all=list.flatMap(e=>(e.receipts||[]).map(r=>({e,r})));let i=0;
     for(const {e,r} of all){i++;btn.textContent=`מוריד ${i}/${all.length}…`;const base=safe(K.one+' '+fdate(e.date).replace(/\//g,'-')),ext=extOf(r.type);let name=base+'.'+ext,n=2;while(used.has(name))name=base+' ('+(n++)+').'+ext;used.add(name);
-      try{zip.file(name,await S.assets.fetchBlob(r.id))}catch(err){miss.push(name)}}
+      try{zip.file(name,await getFile(r.id,r.ek,r.type))}catch(err){miss.push(name)}}
     zip.file(K.title+'.csv',csvText(['תאריך','תיאור','נטו','מעמ','סהכ','סטטוס','הערות'],list.map(e=>[fdate(e.date),e.description,e.net,e.vat,e.gross,k==='fuel'?(e.status==='refunded'?'הוחזר':'ממתין להחזר'):'ללא החזר',e.notes])));
     if(miss.length)zip.file('קבלות שלא ירדו.txt',miss.join('\r\n'));
     btn.textContent='אורז…';const blob=await zip.generateAsync({type:'blob'});
@@ -1108,7 +1119,7 @@ function openDocs(scope,filter){S.sheetView={k:'docs',scope,filter:filter||''};r
 function renderDocs(keep){const v=S.sheetView;if(!v||v.k!=='docs')return;const all=v.scope==='*',f=v.filter;
   let list=all?S.adocs.slice():docsOf(v.scope);
   if(f==='warranty')list=list.filter(d=>d.expiry);else if(f){list=list.filter(d=>{const s=docStatus(d);return s&&s.cls===f})}
-  list.sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  list.sort((a,b)=>(b.date||b.month||'').localeCompare(a.date||a.month||''));
   openSheet(`<h2>📁 ${esc(all?'כל המסמכים והאחריות':'מסמכים · '+aptLabel({aptId:splitScope(v.scope)[0],unitId:splitScope(v.scope)[1]}))}</h2>
    <div class="scan-modes">${[['','הכל'],['warranty','עם אחריות'],['soon','עומדים לפוג'],['exp','פג תוקף']].map(([k,l])=>`<button type="button" class="chipbtn" data-df="${k}" aria-pressed="${f===k}">${l}</button>`).join('')}</div>
    ${S.canWrite?`<div class="row"><button type="button" class="btn primary" id="d-add">+ מסמך חדש</button></div>`:''}
@@ -1290,7 +1301,7 @@ async function ocrRun(blob,mime){if(!ocrAvailable()||!blob||!/^image\//.test(mim
   catch(e){if(st&&$('#ai-st')===st){st.className='notice warn';st.textContent='🔍 הזיהוי האוטומטי לא הצליח: '+((e&&e.message)||e)}}}
 async function ocrFromReceipts(){const r=draftReceipts[draftReceipts.length-1];if(!r)return toast('קודם צרפו או סרקו קבלה');
   const id=r.type==='application/pdf'?r.preview:r.id;if(!id)return toast('אפשר לזהות רק תמונות או סריקות');
-  try{ocrRun(await S.assets.fetchBlob(id),id===r.preview?'image/jpeg':r.type)}catch(e){toast('לא ניתן לקרוא את הקבלה')}}
+  try{ocrRun(await getFile(id,id===r.preview?r.pek:r.ek,id===r.preview?'image/jpeg':r.type),id===r.preview?'image/jpeg':r.type)}catch(e){toast('לא ניתן לקרוא את הקבלה')}}
 document.addEventListener('click',ev=>{if(ev.target&&ev.target.id==='ai-btn')ocrFromReceipts()});
 {const t=$('#ocr-auto');if(t){if(!ocrAvailable()){t.closest('.panel').hidden=true}else{t.checked=ocrAuto();t.addEventListener('change',()=>{try{localStorage.setItem('pinkas-ocr-auto',t.checked?'1':'0')}catch(e){}})}}}
 
@@ -1317,7 +1328,7 @@ S.commonBlds=[];
 function hasCommon(b){return !!b&&(S.commonBlds.includes(b)||S.exps.some(e=>e.aptId==='bld:'+b)||S.adocs.some(d=>d.aptId==='bld:'+b))}
 
 /* ---------- expense details view ---------- */
-function viewExpense(id){const e=S.exps.find(x=>x.id===id);if(!e)return;S.sheetView=null;
+function viewExpense(id){const e=S.exps.find(x=>x.id===id);if(!e)return;S.sheetView=null;if(e._locked)return viewLocked(e);
   const war=S.adocs.find(x=>x.id==='exp-'+e.id),ws=war?docStatus(war):null,row=(k,v)=>v?`<dt>${k}</dt><dd>${v}</dd>`:'';
   draftReceipts=(e.receipts||[]).slice();freshUploads=[];
   openSheet(`<h2>${esc(e.description||e.category||'הוצאה')}</h2>
@@ -1410,7 +1421,7 @@ $$('#v-notes [data-nf]').forEach(b=>b.addEventListener('click',()=>{S.noteFilter
 
 /* ---------- settings ---------- */
 let draftCats=null;
-function renderSet(){const st=S.settings;$('#b-last').textContent=st.lastBackup?'גיבוי אחרון: '+fdate(st.lastBackup):'עדיין לא בוצע גיבוי';if(!draftCats)draftCats=st.categories.slice();$('#s-vat').value=st.vatRate;$('#s-owner').value=st.ownerName||'';$('#s-manager').value=st.managerName||'';
+function renderSet(){renderCryptoSet();const st=S.settings;$('#b-last').textContent=st.lastBackup?'גיבוי אחרון: '+fdate(st.lastBackup):'עדיין לא בוצע גיבוי';if(!draftCats)draftCats=st.categories.slice();$('#s-vat').value=st.vatRate;$('#s-owner').value=st.ownerName||'';$('#s-manager').value=st.managerName||'';
   $('#s-cats').innerHTML=draftCats.map((c,i)=>`<span class="chip cat">${esc(c)}${S.canWrite?`<button data-rm="${i}" aria-label="הסרה">✕</button>`:''}</span>`).join('');
   $$('#s-cats [data-rm]').forEach(b=>b.addEventListener('click',()=>{draftCats.splice(+b.dataset.rm,1);renderSet()}))}
 $('#s-addcat').addEventListener('click',()=>{const v=$('#s-newcat').value.trim();if(v&&!draftCats.includes(v)){draftCats.push(v);$('#s-newcat').value='';renderSet()}});
@@ -1440,6 +1451,185 @@ $('#who').addEventListener('click',()=>{if(!(window.Backend&&Backend.signOut&&Ba
   if(!native&&!pwa)return;b.hidden=false;
   b.addEventListener('click',()=>{const A=native&&C.Plugins&&C.Plugins.App;if(A&&A.exitApp){A.exitApp();return}try{window.close()}catch(e){}setTimeout(()=>toast('אפשר לסגור את החלון'),300)})})();
 
+/* ---------- encryption of sensitive data ---------- */
+var CR={cfg:null,pub:null,cfgPub:null,priv:null,pk:null,hid:0};var DEC={},FURL={},PLAIN={};S.totals={};S.cryptoLoaded=false;
+var SECRET={expenses:['date','amountEntered','vatMode','vatRate','gross','vat','net','contractor','invoiceNo','notes','receipts','refundedAt'],
+  fuel:['date','description','amountEntered','vatMode','vatRate','gross','vat','net','notes','receipts','refundedAt'],
+  other:['date','amountEntered','vatMode','vatRate','gross','vat','net','notes','receipts']};
+function cryptoOn(){return !!(CR&&CR.cfg)}
+function unlocked(){return !!(CR&&CR.priv)}
+function amtHidden(){return cryptoOn()&&!unlocked()}
+const fmtMonth=m=>m?String(m).slice(0,7).split('-').reverse().join('/'):'';
+function monthOf(d){return String(d&&(d.date||d.month)||'').slice(0,7)}
+const b64=buf=>{const a=new Uint8Array(buf);let s='';for(let i=0;i<a.length;i+=0x8000)s+=String.fromCharCode.apply(null,a.subarray(i,i+0x8000));return btoa(s)};
+const unb64=s=>{const b=atob(s),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a};
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+const TE=new TextEncoder(),TD=new TextDecoder();
+async function pwKey(pw,salt){const base=await crypto.subtle.importKey('raw',TE.encode(pw),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function sealPw(pw,bytes){const salt=rnd(16),iv=rnd(12),k=await pwKey(pw,salt);return{s:b64(salt),iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,bytes))}}
+async function openPw(pw,o){const k=await pwKey(pw,unb64(o.s));return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.iv)},k,unb64(o.ct)))}
+async function getPub(){if(!CR.cfg)throw new Error('no crypto');if(CR.pub&&CR.cfgPub===CR.cfg.pub)return CR.pub;
+  CR.pub=await crypto.subtle.importKey('spki',unb64(CR.cfg.pub),{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']);CR.cfgPub=CR.cfg.pub;return CR.pub}
+async function newDataKey(){const k=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+  const raw=await crypto.subtle.exportKey('raw',k),wk=await crypto.subtle.encrypt({name:'RSA-OAEP'},await getPub(),raw);return{k,wk:b64(wk)}}
+async function dataKey(wk){if(!CR.priv)throw{code:'locked'};const raw=await crypto.subtle.decrypt({name:'RSA-OAEP'},CR.priv,unb64(wk));return crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt'])}
+async function encObj(obj){const {k,wk}=await newDataKey(),iv=rnd(12);return{v:1,wk,iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,TE.encode(JSON.stringify(obj))))}}
+async function decObj(o){const k=await dataKey(o.wk);return JSON.parse(TD.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.iv)},k,unb64(o.ct))))}
+async function encBlob(blob){const {k,wk}=await newDataKey(),iv=rnd(12);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,await blob.arrayBuffer());return{data:new Blob([ct],{type:'application/octet-stream'}),ek:wk+'.'+b64(iv)}}
+async function decBlob(blob,ek,type){const [wk,iv]=String(ek).split('.');const k=await dataKey(wk);return new Blob([await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(iv)},k,await blob.arrayBuffer())],{type:type||'application/octet-stream'})}
+function genRecovery(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',b=rnd(24);let s='';for(let i=0;i<24;i++){s+=A[b[i]%32];if(i%4===3&&i<23)s+='-'}return s}
+const normRec=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+function pwProblem(p1,p2){if(String(p1||'').length<8)return 'הסיסמה צריכה להיות לפחות 8 תווים.';if(p1!==p2)return 'שתי הסיסמאות לא זהות.';return ''}
+async function ensureCfg(){if(CR.cfg)return true;if(S.cryptoLoaded||!S.db)return false;try{const s=await S.db.doc('settings/crypto').get();if(s.exists&&s.data().pub)CR.cfg=s.data();S.cryptoLoaded=true}catch(e){}return !!CR.cfg}
+
+/* records: plain part + encrypted part */
+async function sealRecord(col,doc,id){if(!(await ensureCfg())||!SECRET[col])return Object.assign({},doc);
+  const keys=SECRET[col],sec={},pub={};Object.keys(doc).forEach(k=>{if(k==='id'||k==='_locked'||k==='enc'||k==='month')return;if(keys.includes(k))sec[k]=doc[k];else pub[k]=doc[k]});
+  pub.month=monthOf(doc);pub.enc=await encObj(sec);if(id)DEC[col+'/'+id]={iv:pub.enc.iv,sec};return pub}
+function stripRec(e){const o=Object.assign({},e);delete o.id;delete o._locked;delete o.enc;delete o.month;return o}
+function recById(col,id){const l=col==='expenses'?S.exps:col==='fuel'?(S.fuel||[]):(S.other||[]);return l.find(x=>x.id===id)}
+async function resave(col,e,patch){const f=recById(col,e.id)||e;if(f._locked)throw{code:'locked'};const full=Object.assign(stripRec(f),patch,{updatedAt:Date.now(),updatedBy:S.uid||''});
+  await S.db.doc(col+'/'+f.id).set(await sealRecord(col,full,f.id));await totalsChange(col,f,full)}
+async function setRefunded(col,e){const p={status:'refunded',refundedAt:today()};if(!cryptoOn())return S.db.doc(col+'/'+e.id).update(p);return resave(col,e,p)}
+async function recSeal(eid,doc){const s=await sealRecord('expenses',doc,eid);totalsChange('expenses',null,doc);return s}
+
+/* monthly totals stay visible */
+var TQ=Promise.resolve();
+const TKEYS=['eG','eV','eN','eC','eP','fG','fV','fN','fC','fP','oG','oV','oN','oC'];
+function contrib(col,d){const g=+d.gross||0,v=+d.vat||0,n=+d.net||0,p=d.status!=='refunded'?g:0;
+  if(col==='expenses')return{eG:g,eV:v,eN:n,eC:1,eP:p};if(col==='fuel')return{fG:g,fV:v,fN:n,fC:1,fP:p};return{oG:g,oV:v,oN:n,oC:1}}
+function totalsChange(col,oldD,newD){if(!cryptoOn()||!S.db)return Promise.resolve();const ops=[];
+  if(oldD&&!oldD._locked){const c=contrib(col,oldD);Object.keys(c).forEach(k=>c[k]=-c[k]);ops.push([monthOf(oldD),c])}
+  if(newD)ops.push([monthOf(newD),contrib(col,newD)]);
+  TQ=TQ.then(async()=>{for(const [m,c] of ops){if(!/^\d{4}-\d\d$/.test(m))continue;
+    try{const ref=S.db.doc('totals/'+m),s=await ref.get(),nx=Object.assign({},s.exists?s.data():{});Object.keys(c).forEach(k=>nx[k]=r2((+nx[k]||0)+c[k]));nx.updatedAt=Date.now();await ref.set(nx);S.totals[m]=nx}catch(e){}}});return TQ}
+function recomputeTotals(){TQ=TQ.then(async()=>{if(!unlocked()||!S.db)return;const all=[['expenses',S.exps],['fuel',S.fuel||[]],['other',S.other||[]]];if(all.some(([,a])=>a.some(e=>e._locked)))return;
+  const M={};all.forEach(([col,a])=>a.forEach(e=>{const m=monthOf(e);if(!/^\d{4}-\d\d$/.test(m))return;const c=contrib(col,e),t=M[m]||(M[m]={});Object.keys(c).forEach(k=>t[k]=r2((t[k]||0)+c[k]))}));
+  const cur=S.totals||{};for(const m of new Set([...Object.keys(M),...Object.keys(cur)])){const a=M[m]||{},b=cur[m]||{};if(TKEYS.every(k=>Math.abs((+a[k]||0)-(+b[k]||0))<0.005))continue;
+    try{if(M[m]){const nx=Object.assign({},a,{updatedAt:Date.now()});await S.db.doc('totals/'+m).set(nx);cur[m]=nx}else{await S.db.doc('totals/'+m).delete();delete cur[m]}}catch(e){}}});return TQ}
+function aggTotals(m){const T={};Object.entries(S.totals||{}).forEach(([k,v])=>{if(m&&k!==m)return;TKEYS.forEach(x=>T[x]=r2((T[x]||0)+(+v[x]||0)))});return T}
+function lockedTotals(m){const T=aggTotals(m),g=k=>+T[k]||0;
+  $('#e-totals').innerHTML=totalsHTML({gross:r2(g('eG')+g('oG')),vat:r2(g('eV')+g('oV')),net:r2(g('eN')+g('oN')),n:g('eC')+g('oC')},['ממתין להחזר',`<span class="num">${money(r2(g('eP')+g('fP')))}</span>`]);
+  const ex=$('#e-extra');if(ex)ex.innerHTML=[g('oC')?`כולל ${g('oC')} הוצאות אחרות (<span class="num">${money(g('oG'))}</span>)`:'',g('fC')?`דלק${m?' החודש':''}: <span class="num">${money(g('fG'))}</span>${g('fP')?`, מתוכו ממתין להחזר <span class="num">${money(g('fP'))}</span>`:''}`:'',`<span class="lock-note">🔒 פירוט הסכומים מוצפן</span>`].filter(Boolean).join(' · ')}
+function kindLockedTotals(v){const T=aggTotals(v.month),g=k=>+T[k]||0,p=v.k==='fuel'?'f':'o';return totalsHTML({gross:g(p+'G'),vat:g(p+'V'),net:g(p+'N'),n:g(p+'C')},v.k==='fuel'?['ממתין להחזר',`<span class="num">${money(g('fP'))}</span>`]:null)}
+
+/* decrypt layer */
+function RAWS(){return [['expenses',S.rawExps||[]],['fuel',S.rawFuel||[]],['other',S.rawOther||[]]]}
+function rebuildRecs(noDec){const m=(col,arr)=>arr.map(d=>{if(!d.enc)return d;const c=DEC[col+'/'+d.id];if(c&&c.iv===d.enc.iv)return Object.assign({},d,c.sec);return Object.assign({},d,{_locked:true})});
+  if(S.rawExps)S.exps=m('expenses',S.rawExps);if(S.rawFuel)S.fuel=m('fuel',S.rawFuel);if(S.rawOther)S.other=m('other',S.rawOther);
+  if(!noDec&&unlocked()&&!rebuildRecs.busy&&[].concat(S.exps,S.fuel||[],S.other||[]).some(e=>e._locked)){rebuildRecs.busy=true;decryptAll().then(ch=>{rebuildRecs.busy=false;if(ch)rerenderAll()},()=>{rebuildRecs.busy=false})}}
+async function decryptAll(){if(!CR.priv)return false;let ch=false;
+  for(const [col,arr] of RAWS())for(const d of arr){if(!d.enc)continue;const k=col+'/'+d.id,c=DEC[k];if(c&&c.iv===d.enc.iv)continue;try{DEC[k]={iv:d.enc.iv,sec:await decObj(d.enc)};ch=true}catch(e){}}
+  if(ch)rebuildRecs(true);return ch}
+function rerenderAll(){rerender();try{if(S.sheetView&&typeof renderKindList==='function'&&(S.sheetView.k==='fuel'||S.sheetView.k==='other'))renderKindList(true)}catch(e){}if(S.tab==='set')renderCryptoSet();updLockBtn()}
+
+/* files */
+async function putFile(blob,type,force){if(!(await ensureCfg())||(!force&&$('#d-product'))){const r=await S.assets.upload(blob,{type});return{id:r.id,type:r.contentType||type}}
+  const e=await encBlob(blob);const r=await S.assets.upload(e.data,{type:'application/octet-stream'});PLAIN[r.id]=blob;return{id:r.id,type,ek:e.ek}}
+function recEntry(r,name,pid,pek){const o={id:r.id,type:r.type,name};if(r.ek)o.ek=r.ek;if(pid)o.preview=pid;if(pek)o.pek=pek;return o}
+async function getFile(id,ek,type){if(PLAIN[id])return PLAIN[id];if(!ek)return S.assets.fetchBlob(id);if(!unlocked())throw{code:'locked'};return decBlob(await S.assets.fetchBlob(id),ek,type)}
+async function fileUrl(id,ek,type){if(FURL[id])return FURL[id];if(!ek&&!PLAIN[id])return S.assets.objectUrl(id);const b=await getFile(id,ek,type);FURL[id]=URL.createObjectURL(b);return FURL[id]}
+function canSee(r){return !r||!r.ek||unlocked()||!!PLAIN[r.preview||r.id]}
+
+/* lock / unlock */
+async function afterUnlock(pk){CR.pk=pk;CR.priv=await crypto.subtle.importKey('pkcs8',pk,{name:'RSA-OAEP',hash:'SHA-256'},false,['decrypt']);
+  await decryptAll();rebuildRecs(true);rerenderAll();recomputeTotals()}
+async function cryptoUnlock(pw){const c=CR.cfg;if(!c)return false;let pk;try{pk=await openPw(pw,c.byPw)}catch(e){return false}
+  await afterUnlock(pk);setTimeout(migrateAll,300);return true}
+function lock(){CR.priv=null;CR.pk=null;DEC={};Object.values(FURL).forEach(u=>{try{URL.revokeObjectURL(u)}catch(e){}});FURL={};PLAIN={};
+  if(!$('#sheet').hidden)closeSheet();closeLightbox();rebuildRecs(true);if(S.tab==='rep')showTab('exp');rerenderAll()}
+function updLockBtn(){const b=$('#lock-btn');if(!b)return;b.hidden=!cryptoOn();b.textContent=unlocked()?'🔓 פתוח':'🔒 נעול';b.setAttribute('aria-label',unlocked()?'נעילת המידע המוצפן':'פתיחת המידע המוצפן')}
+function cmodal(html){let m=$('#cmodal');if(!m){m=document.createElement('div');m.id='cmodal';m.className='confirm';document.body.appendChild(m)}
+  m.onclick=null;m.innerHTML=`<div class="cf-card" role="dialog" aria-modal="true">${html}</div>`;m.hidden=false;return{m,close:()=>{m.hidden=true;m.innerHTML='';m.onclick=null}}}
+const btnRow=h=>`<div class="row" style="justify-content:flex-start">${h}</div>`;
+var unlockP=null;
+function promptUnlock(){if(!cryptoOn()||unlocked())return Promise.resolve(true);if(unlockP)return unlockP;
+  unlockP=new Promise(res=>{const {m,close}=cmodal(`<p>🔒 פתיחת המידע המוצפן</p><div style="color:var(--muted);font-size:.9rem">סכומים, בעלי מקצוע, תאריכים מדויקים, קבלות ודוחות מוצפנים. הקלידו את הסיסמה החזקה כדי לפתוח אותם במכשיר הזה.</div>
+    <label class="fld">סיסמה חזקה<input type="password" id="ul-pw" autocomplete="current-password"></label><div class="notice warn" id="ul-err" hidden></div>
+    ${btnRow('<button type="button" class="btn primary" id="ul-ok">פתיחה</button><button type="button" class="btn" id="ul-no">ביטול</button>')}
+    <button type="button" class="linkbtn" id="ul-rec">שכחתי את הסיסמה – פתיחה עם מפתח שחזור</button>`);
+    const done=v=>{close();unlockP=null;res(v)};$('#ul-no').onclick=()=>done(false);m.onclick=ev=>{if(ev.target===m)done(false)};
+    const go=async()=>{const pw=$('#ul-pw').value;if(!pw)return;const b=$('#ul-ok');b.disabled=true;b.textContent='פותח…';const ok=await cryptoUnlock(pw);
+      if(ok){toast('🔓 המידע נפתח');done(true)}else{b.disabled=false;b.textContent='פתיחה';const er=$('#ul-err');er.hidden=false;er.textContent='הסיסמה שגויה.'}};
+    $('#ul-ok').onclick=go;$('#ul-pw').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();go()}});
+    $('#ul-rec').onclick=()=>{close();recoveryFlow().then(v=>{unlockP=null;res(v)})};setTimeout(()=>{const i=$('#ul-pw');if(i)i.focus()},60)});return unlockP}
+function needUnlock(){return promptUnlock()}
+function modalErr(id,t){const e=$(id);if(e){e.hidden=false;e.textContent=t}}
+function recoveryFlow(){return new Promise(res=>{const {close}=cmodal(`<p>🔑 פתיחה עם מפתח שחזור</p><div style="color:var(--muted);font-size:.9rem">הקלידו את מפתח השחזור שנשמר כשהופעלה ההצפנה, ובחרו סיסמה חזקה חדשה.</div>
+    <label class="fld">מפתח שחזור<input id="rc-key" dir="ltr" autocomplete="off" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></label>
+    <label class="fld">סיסמה חזקה חדשה<input type="password" id="rc-p1" autocomplete="new-password"></label><label class="fld">שוב את הסיסמה החדשה<input type="password" id="rc-p2" autocomplete="new-password"></label>
+    <div class="notice warn" id="rc-err" hidden></div>${btnRow('<button type="button" class="btn primary" id="rc-ok">פתיחה והחלפת סיסמה</button><button type="button" class="btn" id="rc-no">ביטול</button>')}`);
+    const done=v=>{close();res(v)};$('#rc-no').onclick=()=>done(false);
+    $('#rc-ok').onclick=async()=>{const k=normRec($('#rc-key').value),p1=$('#rc-p1').value,p2=$('#rc-p2').value,pe=pwProblem(p1,p2);if(pe)return modalErr('#rc-err',pe);
+      const b=$('#rc-ok');b.disabled=true;let pk;try{pk=await openPw(k,CR.cfg.byRec)}catch(e){b.disabled=false;return modalErr('#rc-err','מפתח השחזור שגוי.')}
+      try{const byPw=await sealPw(p1,pk);await S.db.doc('settings/crypto').update({byPw,changedAt:Date.now()});CR.cfg=Object.assign({},CR.cfg,{byPw})}catch(e){b.disabled=false;return modalErr('#rc-err','השמירה נכשלה. בדקו חיבור ונסו שוב.')}
+      await afterUnlock(pk);toast('הסיסמה הוחלפה והמידע נפתח. עדכנו את כל העובדים בסיסמה החדשה.');done(true);setTimeout(migrateAll,300)}})}
+function showRecKey(R){return new Promise(res=>{const {close}=cmodal(`<p>🔑 מפתח השחזור</p><div style="font-size:.92rem">אם הסיסמה החזקה תישכח, רק המפתח הזה יאפשר לפתוח את המידע. רשמו אותו על דף ושמרו במקום בטוח. הוא מוצג עכשיו פעם אחת בלבד.</div>
+    <div class="rec-key num" dir="ltr">${esc(R)}</div>
+    <div class="row"><button type="button" class="btn" id="rk-copy">העתקה</button>${S.dl?'<button type="button" class="btn" id="rk-save">שמירה כקובץ</button>':''}</div>
+    <label class="scan-pdf"><input type="checkbox" id="rk-ok"> רשמתי ושמרתי את המפתח</label>${btnRow('<button type="button" class="btn primary" id="rk-done" disabled>סיום</button>')}`);
+    $('#rk-copy').onclick=async()=>{try{await navigator.clipboard.writeText(R);toast('הועתק')}catch(e){toast('לא ניתן להעתיק – רשמו ידנית')}};
+    const sv=$('#rk-save');if(sv)sv.onclick=()=>save('מפתח שחזור - פנקס תחזוקה.txt','מפתח שחזור לפנקס הוצאות תחזוקה\r\n'+R+'\r\nנוצר: '+fdate(today())+'\r\n');
+    $('#rk-ok').onchange=()=>{$('#rk-done').disabled=!$('#rk-ok').checked};$('#rk-done').onclick=()=>{close();res()}})}
+async function cryptoSetup(pw){const kp=await crypto.subtle.generateKey({name:'RSA-OAEP',modulusLength:3072,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['encrypt','decrypt']);
+  const pub=b64(await crypto.subtle.exportKey('spki',kp.publicKey)),pk=new Uint8Array(await crypto.subtle.exportKey('pkcs8',kp.privateKey)),R=genRecovery();
+  const cfg={v:1,pub,byPw:await sealPw(pw,pk),byRec:await sealPw(normRec(R),pk),createdAt:Date.now(),changedAt:Date.now(),by:S.uid||''};
+  const ex=await S.db.doc('settings/crypto').get();if(ex.exists&&ex.data()&&ex.data().pub)throw new Error('exists');
+  await S.db.doc('settings/crypto').set(cfg);CR.cfg=cfg;S.cryptoLoaded=true;await afterUnlock(pk);return R}
+function setupFlow(){const {close}=cmodal(`<p>🔐 הפעלת הצפנה</p><div style="font-size:.92rem">בחרו סיסמה חזקה (לפחות 8 תווים, מומלץ לשלב אותיות ומספרים). כל העובדים צריכים לדעת אותה כדי לפתוח סכומים, קבלות ודוחות. אחרי ההפעלה יוצג מפתח שחזור, וכל המידע הקיים יוצפן.</div>
+   <label class="fld">סיסמה חזקה<input type="password" id="cs-p1" autocomplete="new-password"></label><label class="fld">שוב את הסיסמה<input type="password" id="cs-p2" autocomplete="new-password"></label>
+   <div class="notice warn" id="cs-err" hidden></div>${btnRow('<button type="button" class="btn primary" id="cs-ok">הפעלה</button><button type="button" class="btn" id="cs-no">ביטול</button>')}`);
+  $('#cs-no').onclick=close;
+  $('#cs-ok').onclick=async()=>{const p1=$('#cs-p1').value,pe=pwProblem(p1,$('#cs-p2').value);if(pe)return modalErr('#cs-err',pe);const b=$('#cs-ok');b.disabled=true;b.textContent='יוצר מפתחות…';let R;
+    try{R=await cryptoSetup(p1)}catch(e){b.disabled=false;b.textContent='הפעלה';return modalErr('#cs-err',e&&e.message==='exists'?'ההצפנה כבר הופעלה ממכשיר אחר. סגרו ופתחו את הפנקס מחדש.':'ההפעלה נכשלה. בדקו חיבור ונסו שוב.')}
+    close();await showRecKey(R);await migrateAll();renderCryptoSet()}}
+function changePwFlow(){if(!CR.pk)return;const {close}=cmodal(`<p>שינוי הסיסמה החזקה</p><label class="fld">סיסמה חדשה<input type="password" id="cp-p1" autocomplete="new-password"></label><label class="fld">שוב את הסיסמה החדשה<input type="password" id="cp-p2" autocomplete="new-password"></label>
+   <div class="notice warn" id="cp-err" hidden></div>${btnRow('<button type="button" class="btn primary" id="cp-ok">שמירה</button><button type="button" class="btn" id="cp-no">ביטול</button>')}`);
+  $('#cp-no').onclick=close;$('#cp-ok').onclick=async()=>{const p1=$('#cp-p1').value,pe=pwProblem(p1,$('#cp-p2').value);if(pe)return modalErr('#cp-err',pe);const b=$('#cp-ok');b.disabled=true;
+    try{const byPw=await sealPw(p1,CR.pk);await S.db.doc('settings/crypto').update({byPw,changedAt:Date.now()});CR.cfg=Object.assign({},CR.cfg,{byPw,changedAt:Date.now()});close();toast('הסיסמה שונתה. עדכנו את כל העובדים בסיסמה החדשה.');renderCryptoSet()}
+    catch(e){b.disabled=false;modalErr('#cp-err','השמירה נכשלה. בדקו חיבור ונסו שוב.')}}}
+async function newRecFlow(){if(!CR.pk)return;if(!(await askConfirm('ליצור מפתח שחזור חדש? המפתח הישן יפסיק לעבוד.','יצירת מפתח חדש')))return;
+  try{const R=genRecovery(),byRec=await sealPw(normRec(R),CR.pk);await S.db.doc('settings/crypto').update({byRec});CR.cfg=Object.assign({},CR.cfg,{byRec});await showRecKey(R)}catch(e){toast('יצירת המפתח נכשלה')}}
+const tsDate=t=>{const d=new Date(t||0);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+function renderCryptoSet(){const b=$('#cr-body');if(!b)return;
+  if(!cryptoOn()){b.innerHTML=`<div style="color:var(--muted);font-size:.92rem">כשההצפנה פעילה, סכומי ההוצאות, בעלי המקצוע, התאריכים המדויקים, מספרי החשבוניות, ההערות והקבלות נשמרים בשרת מוצפנים. בלי הסיסמה החזקה אף אחד לא יכול לקרוא אותם. גלויים רק: הדירה, סוג ומהות העבודה, חודש ושנה, וסיכומים כלליים (סה"כ, מע"מ, ממתין להחזר). תעודות אחריות וחוזים נשארים גלויים.</div>${S.canWrite?'<div class="row"><button type="button" class="btn primary" id="cr-setup">🔐 הפעלת הצפנה</button></div>':''}`;
+    const s=$('#cr-setup');if(s)s.onclick=setupFlow;return}
+  const u=unlocked(),c=CR.cfg;
+  b.innerHTML=`<div class="notice ${u?'':'warn'}" style="margin:0">${u?'🔓 המידע פתוח במכשיר הזה. הוא יינעל כשתלחצו "נעילה", כשהאפליקציה תיסגר, או אחרי 15 דקות שהאפליקציה ברקע.':'🔒 המידע המוצפן נעול. רישום הוצאות והעלאת קבלות עובדים כרגיל. לצפייה בפרטים, בקבלות, בדוחות ובגיבוי צריך את הסיסמה החזקה.'}</div>
+   <div class="row">${u?'<button type="button" class="btn" id="cr-lock">🔒 נעילה עכשיו</button><button type="button" class="btn" id="cr-chg">שינוי סיסמה</button><button type="button" class="btn" id="cr-newrec">מפתח שחזור חדש</button>':'<button type="button" class="btn primary" id="cr-open">🔓 פתיחה בסיסמה</button><button type="button" class="btn" id="cr-rec">שכחתי סיסמה – מפתח שחזור</button>'}</div>
+   <div style="color:var(--muted);font-size:.85rem">ההצפנה הופעלה ב-${esc(fdate(tsDate(c.createdAt)))}${c.changedAt&&c.changedAt!==c.createdAt?' · הסיסמה שונתה ב-'+esc(fdate(tsDate(c.changedAt))):''}</div>`;
+  const on=(id,fn)=>{const x=$(id);if(x)x.onclick=fn};
+  on('#cr-lock',()=>{lock();toast('🔒 ננעל')});on('#cr-chg',changePwFlow);on('#cr-newrec',newRecFlow);on('#cr-open',()=>promptUnlock());on('#cr-rec',()=>recoveryFlow())}
+
+/* encrypt existing plain data (after first unlock) */
+async function migrateAll(){if(migrateAll.busy||!unlocked()||!S.canWrite||!S.assets)return;const todo=RAWS().flatMap(([col,arr])=>arr.filter(d=>!d.enc).map(d=>[col,d]));if(!todo.length)return;migrateAll.busy=true;
+  const {close}=cmodal(`<p>🔐 מצפין את המידע הקיים…</p><div id="mg-st" class="num" style="font-size:1.2rem;font-weight:700">0/${todo.length}</div><div style="color:var(--muted);font-size:.88rem">נא לא לסגור את האפליקציה עד הסיום.</div>`);
+  const map=new Map(),old=new Set(),keep=new Set();let i=0,fail=0;
+  const conv=async(id,type)=>{if(map.has(id))return map.get(id);const b=await S.assets.fetchBlob(id);const r=await putFile(b,type,true);map.set(id,r);return r};
+  for(const [col,d] of todo){i++;const st=$('#mg-st');if(st)st.textContent=i+'/'+todo.length;const ids=[];
+    try{const rc=[];for(const r of (d.receipts||[])){if(r.ek){rc.push(r);continue}const n=await conv(r.id,r.type);ids.push(r.id);const nr=Object.assign({},r,{id:n.id,ek:n.ek});
+        if(r.preview){const p=await conv(r.preview,'image/jpeg');ids.push(r.preview);nr.preview=p.id;nr.pek=p.ek}rc.push(nr)}
+      const full=Object.assign(stripRec(d),{receipts:rc});await S.db.doc(col+'/'+d.id).set(await sealRecord(col,full,d.id));ids.forEach(x=>old.add(x));
+      if(col==='expenses'&&rc.length){const w=(S.adocs||[]).find(x=>x.id==='exp-'+d.id);if(w){try{await S.db.doc('adocs/'+w.id).update({receipts:rc});w.receipts=rc}catch(e){}}}}
+    catch(e){fail++;ids.forEach(x=>keep.add(x));(d.receipts||[]).forEach(r=>{keep.add(r.id);if(r.preview)keep.add(r.preview)})}}
+  const refs=new Set(keep);(S.adocs||[]).forEach(x=>(x.receipts||[]).forEach(r=>{refs.add(r.id);if(r.preview)refs.add(r.preview)}));
+  for(const id of old){if(refs.has(id))continue;try{await S.assets.delete(id)}catch(e){}}
+  close();migrateAll.busy=false;toast(fail?`ההצפנה הושלמה חלקית (${fail} רשומות יוצפנו בפעם הבאה)`:'כל המידע הקיים הוצפן');recomputeTotals()}
+
+/* views while locked */
+function viewLocked(e){S.sheetView=null;openSheet(`<h2>${esc(e.description||e.category||'הוצאה')}</h2>
+   <div class="view-amt"><b class="num">🔒</b><span class="chip ${e.status==='refunded'?'done':'pend'}">${e.status==='refunded'?'הוחזר':'ממתין להחזר'}</span></div>
+   <dl class="view-dl">${[['חודש',fmtMonth(e.month)],['דירה',aptLabel(e)],['סוג',e.category]].filter(x=>x[1]).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+   <div class="notice" style="margin:0">🔒 הסכום, בעל המקצוע, התאריך המדויק, ההערות והקבלות מוצפנים.</div>
+   <div class="foot"><span></span><div class="row"><button type="button" class="btn" id="v-close">סגירה</button><button type="button" class="btn primary" id="v-open">🔓 פתיחה בסיסמה</button></div></div>`);
+  $('#v-close').onclick=closeSheet;$('#v-open').onclick=async()=>{if(await promptUnlock())viewExpense(e.id)}}
+S.openHist=new Set();
+function histHTML(id){const l=S.exps.filter(e=>e.aptId===id).sort((a,b)=>(b.date||b.month||'').localeCompare(a.date||a.month||''));if(!l.length)return '';
+  return `<details class="ahist" data-ah="${esc(id)}" ${S.openHist.has(id)?'open':''}><summary>🛠 היסטוריית תיקונים (${l.length})</summary><div class="ahist-l">${l.slice(0,40).map(e=>`<button type="button" class="ahist-r" data-vx="${esc(e.id)}"><span class="num">${esc(fmtMonth(monthOf(e)))}</span><span class="d">${esc(e.description||e.category||'הוצאה')}${e.unitId?' · '+esc(unitName(id,e.unitId,e.unitLabel||'')):''}</span>${e._locked||amtHidden()?'':`<span class="num">${money(e.gross)}</span>`}</button>`).join('')}${l.length>40?`<div style="color:var(--muted);font-size:.85rem">ועוד ${l.length-40} – בלשונית הדוחות</div>`:''}</div></details>`}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)CR.hid=Date.now();else{if(CR.hid&&unlocked()&&Date.now()-CR.hid>15*60e3){lock();toast('🔒 הפנקס ננעל אוטומטית')}CR.hid=0}});
+{const lb=$('#lock-btn');if(lb)lb.addEventListener('click',()=>{if(unlocked()){lock();toast('🔒 ננעל')}else promptUnlock()})}
+
 /* ---------- boot ---------- */
 function applyWrite(){$$('[data-w]').forEach(b=>b.hidden=!S.canWrite);$('#fab').hidden=!(S.tab==='exp'&&S.canWrite);$('#s-addcat').hidden=!S.canWrite}
 function rerender(){if(S.tab==='exp')renderExp();else if(S.tab==='apt')renderApts();else if(S.tab==='rep')renderRep()}
@@ -1457,13 +1647,15 @@ renderExp();applyWrite();
   const done=()=>{if(S.loaded.a&&S.loaded.e){clearTimeout(timer);if(S.canWrite)setStatus('')}runRecurring()};
   const fail=e=>{clearTimeout(timer)};
   db.collection('apartments').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>m[d.id]=d.data());S.apts=m;if(!snap.metadata.fromCache){S.loaded.a=true;done()}rerender()},fail);
-  db.collection('expenses').onSnapshot(snap=>{S.exps=snap.docs.map(d=>Object.assign({id:d.id},d.data()));if(!snap.metadata.fromCache){S.loaded.e=true;done()}rerender();resolveNames()},fail);
-  db.collection('fuel').onSnapshot(snap=>{S.fuel=snap.docs.map(d=>Object.assign({id:d.id},d.data()));if(S.tab==='exp')renderExp();if(S.sheetView&&S.sheetView.k==='fuel')renderKindList(true)},()=>{});
-  db.collection('other').onSnapshot(snap=>{S.other=snap.docs.map(d=>Object.assign({id:d.id},d.data()));if(S.tab==='exp')renderExp();if(S.sheetView&&S.sheetView.k==='other')renderKindList(true)},()=>{});
+  db.collection('expenses').onSnapshot(snap=>{S.rawExps=snap.docs.map(d=>Object.assign({id:d.id},d.data()));rebuildRecs();if(!snap.metadata.fromCache){S.loaded.e=true;done()}rerender();resolveNames()},fail);
+  db.collection('fuel').onSnapshot(snap=>{S.rawFuel=snap.docs.map(d=>Object.assign({id:d.id},d.data()));rebuildRecs();if(S.tab==='exp')renderExp();if(S.sheetView&&S.sheetView.k==='fuel')renderKindList(true)},()=>{});
+  db.collection('other').onSnapshot(snap=>{S.rawOther=snap.docs.map(d=>Object.assign({id:d.id},d.data()));rebuildRecs();if(S.tab==='exp')renderExp();if(S.sheetView&&S.sheetView.k==='other')renderKindList(true)},()=>{});
   db.collection('adocs').onSnapshot(snap=>{S.adocs=snap.docs.map(d=>Object.assign({id:d.id},d.data()));checkReminders();if(S.tab==='apt')renderApts();if(S.sheetView&&S.sheetView.k==='docs')renderDocs(true)},()=>{});
   db.doc('settings/blds').onSnapshot(snap=>{S.commonBlds=snap.exists&&Array.isArray(snap.data().list)?snap.data().list.slice():[];if(S.tab==='apt')renderApts()},()=>{});
   db.collection('users').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>m[d.id]=d.data());S.users=m},()=>{});
   db.collection('notes').onSnapshot(snap=>{S.notes=snap.docs.map(d=>Object.assign({id:d.id},d.data()));if(S.tab==='notes')renderNotes();checkReminders()},()=>{});
+  db.collection('totals').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>m[d.id]=d.data());S.totals=m;if(amtHidden())rerenderAll()},()=>{});
+  db.doc('settings/crypto').onSnapshot(snap=>{const d=snap.exists?snap.data():null,was=cryptoOn();CR.cfg=d&&d.pub?d:null;S.cryptoLoaded=true;if(!CR.cfg&&unlocked())lock();rebuildRecs();if(was!==cryptoOn()||S.tab==='set')rerenderAll();else updLockBtn()},()=>{});
   db.collection('recurring').onSnapshot(snap=>{const m={};snap.docs.forEach(d=>m[d.id]=d.data());S.recs=m;if(!snap.metadata.fromCache){S.loaded.r=true;done()}},()=>{});
   db.doc('settings/main').onSnapshot(snap=>{if(snap.exists){const d=snap.data();S.settings=Object.assign({},S.settings,d,{categories:(d.categories&&d.categories.length)?d.categories.slice():DEFAULT_CATS.slice()})}draftCats=null;if(S.tab==='set')renderSet();else if(S.tab==='exp')renderExp()},()=>{});
 })();
