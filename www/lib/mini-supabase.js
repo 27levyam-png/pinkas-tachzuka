@@ -97,18 +97,40 @@
     }
 
     /* ---------- files ---------- */
+    /* storage: renew an expired sign-in (Storage reports it as 400/403, not 401) and retry short network/server hiccups */
+    function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    async function storageCall(method, path, opts, isUpload) {
+      var delays = [0, 1500, 4000], last = null, renewed = false;
+      for (var i = 0; i < delays.length; i++) {
+        if (delays[i]) await wait(delays[i]);
+        try {
+          var r = await call(method, path, opts);
+          if (r.ok) return r;
+          if (r.status === 400 || r.status === 401 || r.status === 403) {
+            var t = ''; try { t = await r.clone().text(); } catch (e) {}
+            if (!renewed && /jwt|token|expired|unauthori|signature/i.test(t)) { renewed = true; try { await refresh(); } catch (e) {} i--; continue; }
+            return r;
+          }
+          if (r.status === 409 && isUpload && i > 0) return { ok: true, status: 200, text: async function () { return ''; } };
+          if (r.status >= 500 || r.status === 408 || r.status === 429) { last = r; continue; }
+          return r;
+        } catch (e) { last = e; }
+      }
+      if (last && typeof last.status === 'number') return last;
+      throw last || new Error('network');
+    }
     var storage = {
       from: function (bucket) {
         return {
           upload: async function (path, blob, opt) {
             try {
-              var r = await call('POST', '/storage/v1/object/' + bucket + '/' + path, { headers: { 'Content-Type': (opt && opt.contentType) || blob.type || 'application/octet-stream', 'x-upsert': 'false' }, body: blob });
+              var r = await storageCall('POST', '/storage/v1/object/' + bucket + '/' + path, { headers: { 'Content-Type': (opt && opt.contentType) || blob.type || 'application/octet-stream', 'x-upsert': 'false' }, body: blob }, true);
               return asResult(r, false);
             } catch (e) { return { data: null, error: { message: e.message || String(e) } }; }
           },
           download: async function (path) {
             try {
-              var r = await call('GET', '/storage/v1/object/authenticated/' + bucket + '/' + path);
+              var r = await storageCall('GET', '/storage/v1/object/authenticated/' + bucket + '/' + path);
               if (!r.ok) return asResult(r, false);
               return { data: await r.blob(), error: null };
             } catch (e) { return { data: null, error: { message: e.message || String(e) } }; }

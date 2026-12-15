@@ -1,0 +1,38 @@
+name: שמירה על השרת ער
+
+# Supabase (free plan) pauses a project after about a week without activity.
+# This wakes it every 5 days (and can be run by hand from the Actions tab).
+on:
+  schedule:
+    - cron: '23 7 */5 * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: פנייה לשרת
+        run: |
+          URL=$(grep -oE "SUPABASE_URL:\s*'[^']+'" www/config.js | sed -E "s/.*'([^']+)'/\1/")
+          KEY=$(grep -oE "SUPABASE_KEY:\s*'[^']+'" www/config.js | sed -E "s/.*'([^']+)'/\1/")
+          ok=0
+          for i in 1 2 3; do
+            DB=$(curl -s -o /dev/null -w '%{http_code}' "$URL/rest/v1/docs?select=id&limit=1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
+            AUTH=$(curl -s -o /dev/null -w '%{http_code}' "$URL/auth/v1/health" -H "apikey: $KEY")
+            echo "ניסיון $i: מסד נתונים $DB, כניסה $AUTH"
+            if [ "$DB" = "200" ]; then ok=1; break; fi
+            sleep 20
+          done
+          if [ "$ok" != "1" ]; then echo "::error::השרת לא ענה. ייתכן שהוא מושהה – יש להיכנס ל-supabase.com וללחוץ Resume project"; exit 1; fi
+
+      # GitHub turns off scheduled jobs after 60 days without changes in the repository; this keeps this one on
+      - name: השארת הפעולה פעילה
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keep-server-awake.yml/enable" || true

@@ -90,19 +90,19 @@
       get: async function () { return snapDoc(id, await fetchOne(col, id)); },
       set: async function (data) {
         var res = await sb.from(TABLE).upsert({ collection: col, id: id, data: data, updated_at: new Date().toISOString() });
-        if (res.error) { reportFail(res.error); throw { code: 'unavailable', message: res.error.message }; }
+        if (res.error) { reportFail(res.error); throw { code: 'unavailable', message: res.error.message, status: res.error.status }; }
         notify(col);
       },
       update: async function (data) {
         var cur = await fetchOne(col, id);
         if (!cur) throw { code: 'invalid_argument', message: 'document does not exist' };
         var res = await sb.from(TABLE).update({ data: merge(cur, data), updated_at: new Date().toISOString() }).eq('collection', col).eq('id', id);
-        if (res.error) { reportFail(res.error); throw { code: 'unavailable', message: res.error.message }; }
+        if (res.error) { reportFail(res.error); throw { code: 'unavailable', message: res.error.message, status: res.error.status }; }
         notify(col);
       },
       delete: async function () {
         var res = await sb.from(TABLE).delete().eq('collection', col).eq('id', id);
-        if (res.error) { reportFail(res.error); throw { code: 'unavailable', message: res.error.message }; }
+        if (res.error) { reportFail(res.error); throw { code: 'unavailable', message: res.error.message, status: res.error.status }; }
         notify(col);
       },
       onSnapshot: function (next, err) { return listen(col, id, next, err); }
@@ -135,7 +135,7 @@
       var type = (opts && opts.type) || blob.type || 'application/octet-stream';
       var id = newId() + '.' + (EXT[type] || 'bin');
       var res = await sb.storage.from(BUCKET).upload(id, blob, { contentType: type, upsert: false });
-      if (res.error) throw { code: /size|large/i.test(res.error.message) ? 'too_large' : 'upstream_error', message: res.error.message };
+      if (res.error) throw { code: (res.error.status === 413 || /size|too large|exceeded the maximum/i.test(res.error.message)) ? 'too_large' : 'upstream_error', message: res.error.message, status: res.error.status };
       return { id: id, url: '', sizeBytes: blob.size, contentType: type };
     },
     delete: async function (id) {

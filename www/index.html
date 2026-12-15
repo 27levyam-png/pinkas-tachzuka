@@ -205,6 +205,8 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
 #ir{z-index:25}
 .rc{position:relative;width:84px;height:84px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface);display:grid;place-items:center;font-size:.75rem;color:var(--muted);cursor:pointer}
 .rc img{width:100%;height:100%;object-fit:cover}
+.rc.pend{border:2px solid #d93025}.rc .pend-tag{position:absolute;bottom:0;left:0;right:0;background:#d93025;color:#fff;font-size:.66rem;text-align:center;padding:1px 0}
+.qrow{display:flex;gap:8px;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}.qdot{color:#d93025;font-size:.8rem;margin-inline-start:6px}.qbar{margin:8px 12px;border-color:#d93025}
 .rc .x{position:absolute;top:2px;left:2px;background:var(--surface);border:1px solid var(--line);border-radius:999px;width:22px;height:22px;line-height:18px;font-size:.8rem;cursor:pointer}
 .foot{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
 .lightbox{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.9);display:flex;flex-direction:column;gap:10px;padding:calc(58px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px))}
@@ -287,6 +289,7 @@ a.btn{text-decoration:none}
       <button role="tab" data-tab="set" aria-selected="false">הגדרות</button>
     </nav>
   </header>
+  <div id="qbar" class="notice warn qbar" hidden></div>
   <div id="status" class="notice">טוען נתונים…</div>
 
   <section class="view" id="v-exp">
@@ -474,13 +477,13 @@ function renderExp(){
    if(S.exps.length&&(days===null||days>31)&&!amtHidden()){const n=document.createElement('button');n.className='btn sm';n.textContent=days===null?'עדיין לא בוצע גיבוי – לגיבוי מלא':'הגיבוי האחרון לפני '+days+' ימים – לגיבוי מלא';n.addEventListener('click',()=>showTab('set'));bulk.appendChild(n)}}
   const el=$('#e-list');
   if(!list.length){el.innerHTML=S.exps.length?`<div class="empty"><b>אין הוצאות שמתאימות לסינון</b>נסו חודש אחר או נקו את החיפוש.</div>`:`<div class="empty"><b>עדיין לא נרשמו הוצאות</b>כל הוצאה תופיע כאן עם הסכום, הדירה, בעל המקצוע והקבלה. ${Object.keys(S.apts).length?'לחצו על "+ הוצאה חדשה" כדי להתחיל.':'מומלץ להתחיל בהוספת הדירות בלשונית "דירות ובניינים".'}</div>`;return}
-  el.innerHTML=list.map(e=>`<div class="erow" data-id="${esc(e.id)}" tabindex="0" role="button"><span class="d">${esc(e.description||e.category||'הוצאה')}</span><span class="p num">${e._locked?esc(fmtMonth(e.month)):money(e.gross)}</span></div>`).join('');
+  el.innerHTML=list.map(e=>`<div class="erow" data-id="${esc(e.id)}" tabindex="0" role="button"><span class="d">${esc(e.description||e.category||'הוצאה')}${qHas(e.id)?'<span class="qdot">⏳ קובץ ממתין</span>':''}</span><span class="p num">${e._locked?esc(fmtMonth(e.month)):money(e.gross)}</span></div>`).join('');
   el.querySelectorAll('.erow').forEach(c=>{const open=()=>viewExpense(c.dataset.id);c.addEventListener('click',open);c.addEventListener('keydown',ev=>{if(ev.key==='Enter')open()})});
 }
 
 /* ---------- sheet ---------- */
 function openSheet(html,keep){$('#sheet-card').innerHTML=html;addX($('#sheet-card'),cancelExpense);$('#sheet').hidden=false;if(!keep)$('#sheet-card').scrollTop=0;document.body.style.overflow='hidden'}
-function closeSheet(){S.sheetView=null;$('#sheet').hidden=true;document.body.style.overflow=''}
+function closeSheet(){S.sheetView=null;$('#sheet').hidden=true;document.body.style.overflow='';try{qBar()}catch(e){}}
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')cancelExpense()});
 let draftReceipts=[],freshUploads=[];
 function aptOptions(sel){let h='<option value="">— בחרו דירה —</option>'+`<option value="office" ${sel==='office'?'selected':''}>הוצאות משרד</option>`;
@@ -538,11 +541,11 @@ function openExpense(id){{const x=id&&S.exps.find(y=>y.id===id);if(x&&x._locked)
 }
 function showErr(m){const x=$('#f-err');if(x){x.hidden=false;x.className='notice warn';x.textContent=m}}
 function renderReceipts(ro){const box=$('#f-rc');if(!box)return;
-  box.innerHTML=draftReceipts.some(canSee)?draftReceipts.map((r,i)=>{if(!canSee(r))return '';const pid=r.type==='application/pdf'?r.preview:r.id;return `<div class="rc" data-i="${i}" role="button" tabindex="0" aria-label="צפייה בקבלה">${pid?`<img data-blob="${esc(pid)}" alt="קבלה">`:'<span>קבלה</span>'}${r.type==='application/pdf'?'<span class="rc-tag">PDF</span>':''}${ro?'':`<button type="button" class="x" data-x="${i}" aria-label="מחיקת הקבלה">✕</button>`}</div>`}).join(''):'<span style="color:var(--muted);font-size:.9rem">לא צורפו קבלות</span>';
+  box.innerHTML=draftReceipts.some(canSee)?draftReceipts.map((r,i)=>{if(!canSee(r))return '';const pid=r.type==='application/pdf'?r.preview:r.id;return `<div class="rc${r.pend?' pend':''}" data-i="${i}" role="button" tabindex="0" aria-label="צפייה בקבלה">${pid?`<img data-blob="${esc(pid)}" alt="קבלה">`:'<span>קבלה</span>'}${r.type==='application/pdf'?'<span class="rc-tag">PDF</span>':''}${r.pend?'<span class="pend-tag">ממתין לשליחה</span>':''}${ro?'':`<button type="button" class="x" data-x="${i}" aria-label="מחיקת הקבלה">✕</button>`}</div>`}).join(''):'<span style="color:var(--muted);font-size:.9rem">לא צורפו קבלות</span>';
   box.querySelectorAll('img[data-blob]').forEach(im=>{const r=draftReceipts[+im.closest('.rc').dataset.i]||{},pid=im.dataset.blob,ek=pid===r.preview?r.pek:r.ek;fileUrl(pid,ek,pid===r.preview?'image/jpeg':r.type).then(u=>im.src=u).catch(()=>im.replaceWith(document.createTextNode('קבלה')))});
   box.querySelectorAll('.rc').forEach(el=>{const open=()=>openReceipt(draftReceipts[+el.dataset.i]);el.addEventListener('keydown',ev=>{if(ev.key==='Enter')open()});
     el.addEventListener('click',async ev=>{const xb=ev.target.closest('[data-x]');if(xb){ev.stopPropagation();if(!(await askConfirm('למחוק את הקבלה הזו?','מחיקה')))return;
-      const r=draftReceipts.splice(+xb.dataset.x,1)[0];if(r&&S.assets)[r.id,r.preview].filter(Boolean).forEach(id=>{if(freshUploads.includes(id))S.assets.delete(id).catch(()=>{})});renderReceipts(ro);return}open()})})}
+      const r=draftReceipts.splice(+xb.dataset.x,1)[0];if(r&&r.pend)dropDrafts([r]);if(r&&S.assets)[r.id,r.preview].filter(Boolean).forEach(id=>{if(freshUploads.includes(id))S.assets.delete(id).catch(()=>{})});renderReceipts(ro);return}open()})})}
 function askConfirm(msg,okLabel){return new Promise(res=>{const m=$('#confirm');m.innerHTML=`<div class="cf-card" role="alertdialog" aria-modal="true"><p>${esc(msg)}</p><div class="row" style="justify-content:flex-start"><button type="button" class="btn danger-fill" id="cf-yes">${esc(okLabel||'אישור')}</button><button type="button" class="btn" id="cf-no">ביטול</button></div></div>`;
   m.hidden=false;const done=v=>{m.hidden=true;m.innerHTML='';res(v)};$('#cf-no').addEventListener('click',()=>done(false));$('#cf-yes').addEventListener('click',()=>done(true));m.onclick=ev=>{if(ev.target===m)done(false)};$('#cf-no').focus()})}
 function addX(host,fn){if(!host)return;const old=host.querySelector(':scope > .closex');if(old)old.remove();const b=document.createElement('button');b.type='button';b.className='closex';b.setAttribute('aria-label','סגירה');b.textContent='✕';b.addEventListener('click',ev=>{ev.stopPropagation();fn()});host.prepend(b);return b}
@@ -550,10 +553,10 @@ async function shrink(file){if(!file.type.startsWith('image/')||file.size<2.5e6)
   try{const bmp=await createImageBitmap(file);const sc=Math.min(1,2400/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
     return await new Promise(res=>c.toBlob(b=>res(b||file),'image/jpeg',.88))}catch(e){return file}}
 async function uploadFiles(files){const btn=$('#f-save');if(btn)btn.disabled=true;
-  for(const f of files){try{toast('מעלה קבלה…');const blob=await shrink(f);const type=blob.type||f.type||'image/jpeg';const r=await putFile(blob,type);draftReceipts.push(recEntry(r,f.name));freshUploads.push(r.id);S.ocrLast=[blob,type]}
-    catch(err){showErr(err&&err.code==='too_large'?'הקובץ גדול מדי (עד 20MB).':err&&err.code==='unsupported_type'?'סוג קובץ לא נתמך. אפשר תמונה או PDF.':'העלאת הקבלה נכשלה. נסו שוב.')}}
+  for(const f of files){let blob=f,type=f.type||'image/jpeg';try{toast('מעלה קבלה…');blob=await shrink(f);type=blob.type||f.type||'image/jpeg';S.ocrLast=[blob,type];const r=await putFile(blob,type);draftReceipts.push(recEntry(r,f.name));freshUploads.push(r.id)}
+    catch(err){if(tooBig(err))showErr('הקובץ גדול מדי לשרת. נסו לצלם או לסרוק אותו מחדש.');else if(err&&err.code==='unsupported_type')showErr('סוג קובץ לא נתמך. אפשר תמונה או PDF.');else await addPend(blob,type,f.name,null,false,err)}}
   if(btn)btn.disabled=false;renderReceipts(false);if(S.ocrLast&&ocrAuto()){const l=S.ocrLast;S.ocrLast=null;ocrRun(l[0],l[1])}}
-function cancelExpense(){if(S.assets)freshUploads.forEach(id=>S.assets.delete(id).catch(()=>{}));freshUploads=[];closeSheet()}
+function cancelExpense(){dropDrafts(draftReceipts);if(S.assets)freshUploads.forEach(id=>S.assets.delete(id).catch(()=>{}));freshUploads=[];closeSheet()}
 async function openReceipt(r){if(!r)return;if(!canSee(r))return;const lb=$('#lightbox'),isPdf=r.type==='application/pdf',vid=isPdf?r.preview:r.id;
   if(isPdf&&!vid)return openOriginal(r);
   lb.innerHTML='<div class="lb-msg">טוען קבלה…</div>';lb.hidden=false;addX(lb,closeLightbox);
@@ -586,20 +589,26 @@ async function saveExpense(old){
   const aptId=$('#f-apt').value,date=$('#f-date').value,amount=$('#f-amount').value;
   if(!date)return showErr('נא לבחור תאריך.');if(!aptId)return showErr('נא לבחור דירה או שטח משותף.');if(!(+amount>0))return showErr('נא להזין סכום.');
   const vm=$('#f-vm').value,c=calcVat(amount,vm,S.settings.vatRate);const a=S.apts[aptId];
+  const PK=splitPend(draftReceipts);
   const doc={date,aptId,building:aptId==='office'?'משרד':aptId.startsWith('bld:')?aptId.slice(4):(a?a.building:''),aptLabel:aptId==='office'?'הוצאות משרד':aptId.startsWith('bld:')?aptId.slice(4)+' · שטח משותף':(a?a.building+' · דירה '+a.aptNo:''),
     unitId:unitPick(),unitLabel:unitPick()?$('#f-unit').selectedOptions[0].text.split(' – ')[0]:'',category:catVal('#f-cat','#f-cnew'),contractor:$('#w-con').hidden?'':$('#f-con').value.trim(),description:$('#w-desc').hidden?'':$('#f-desc').value.trim(),
     amountEntered:r2(amount),vatMode:vm,vatRate:+S.settings.vatRate,gross:c.gross,vat:c.vat,net:c.net,invoiceNo:$('#f-inv').value.trim(),
-    status:$('#f-st').value,refundedAt:$('#f-st').value==='refunded'?(old&&old.refundedAt||today()):'',notes:$('#f-notes').value.trim(),receipts:draftReceipts,
+    status:$('#f-st').value,refundedAt:$('#f-st').value==='refunded'?(old&&old.refundedAt||today()):'',notes:$('#f-notes').value.trim(),receipts:PK.keep,
     createdAt:old?old.createdAt||Date.now():Date.now(),createdBy:old?(old.createdBy||''):(S.uid||''),updatedAt:Date.now(),updatedBy:S.uid||''};
   const btn=$('#f-save');btn.disabled=true;
-  try{const ref=old?S.db.doc('expenses/'+old.id):S.db.collection('expenses').doc();await ref.set(await sealRecord('expenses',doc,ref.id));totalsChange('expenses',old,doc);
+  const ref=old?S.db.doc('expenses/'+old.id):S.db.collection('expenses').doc();
+  try{let sealed;try{sealed=await sealRecord('expenses',doc,ref.id);await ref.set(sealed)}
+    catch(err){if(err&&err.code==='quota_exceeded')throw err;const wm=+$('#f-wm').value||12;
+      await qSaveOffline('expenses',ref.id,doc,PK.files,{old,err,title:doc.description||doc.category,extra:$('#f-war').checked?[{path:'adocs/exp-'+ref.id,doc:{aptId,unitId:doc.unitId||'',type:'warranty',date,product:$('#f-wprod').value.trim()||doc.description||doc.category,vendor:doc.contractor,warrantyMonths:wm,expiry:addMonths(date,wm),notes:'נוצר מקבלה של הוצאה',receipts:PK.keep,fromExpense:ref.id,createdAt:Date.now(),createdBy:S.uid||'',updatedAt:Date.now(),updatedBy:S.uid||''}}]:null});
+      freshUploads=[];closeSheet();showOffline(err);return}
+    totalsChange('expenses',old,doc);qAfterSave('expenses',ref.id,PK.files,{title:doc.description||doc.category,baseIv:sealed.enc?sealed.enc.iv:'',plain:doc});
     const wid='exp-'+ref.id,hadW=S.adocs.some(x=>x.id===wid);
     if($('#f-war').checked){const wm=+$('#f-wm').value||12,oldW=S.adocs.find(x=>x.id===wid);
-      try{await S.db.doc('adocs/'+wid).set({aptId,unitId:doc.unitId||'',type:'warranty',date,product:$('#f-wprod').value.trim()||doc.description||doc.category,vendor:doc.contractor,warrantyMonths:wm,expiry:addMonths(date,wm),notes:(oldW&&oldW.notes)||'נוצר מקבלה של הוצאה',receipts:draftReceipts,fromExpense:ref.id,createdAt:oldW?oldW.createdAt||Date.now():Date.now(),createdBy:oldW?(oldW.createdBy||''):(S.uid||''),updatedAt:Date.now(),updatedBy:S.uid||''})}catch(err){toast('ההוצאה נשמרה, אבל רישום האחריות נכשל')}}
+      try{await S.db.doc('adocs/'+wid).set({aptId,unitId:doc.unitId||'',type:'warranty',date,product:$('#f-wprod').value.trim()||doc.description||doc.category,vendor:doc.contractor,warrantyMonths:wm,expiry:addMonths(date,wm),notes:(oldW&&oldW.notes)||'נוצר מקבלה של הוצאה',receipts:PK.keep,fromExpense:ref.id,createdAt:oldW?oldW.createdAt||Date.now():Date.now(),createdBy:oldW?(oldW.createdBy||''):(S.uid||''),updatedAt:Date.now(),updatedBy:S.uid||''})}catch(err){toast('ההוצאה נשמרה, אבל רישום האחריות נכשל')}}
     else if(hadW){try{await S.db.doc('adocs/'+wid).delete()}catch(err){}}
     if(old&&S.assets){(old.receipts||[]).filter(r=>!draftReceipts.some(d=>d.id===r.id)).forEach(r=>[r.id,r.preview].filter(Boolean).filter(id=>assetFree(id,old)).forEach(id=>S.assets.delete(id).catch(()=>{})))}
     freshUploads=[];closeSheet();toast(old?'ההוצאה עודכנה':'ההוצאה נשמרה');if(!old){$('#e-month').value=date.slice(0,7);renderExp()}}
-  catch(err){btn.disabled=false;showErr(err&&err.code==='quota_exceeded'?'מאגר הנתונים מלא. יש למחוק הוצאות ישנות.':'השמירה נכשלה. בדקו חיבור ונסו שוב.')}}
+  catch(err){btn.disabled=false;showErr(err&&err.code==='quota_exceeded'?'מאגר הנתונים מלא. יש למחוק הוצאות ישנות.':'השמירה נכשלה: '+errText(err))}}
 $('#fab').addEventListener('click',()=>openExpense(null));
 /* ---------- expense types: "רכב" and a new type typed under "אחר" ---------- */
 function catList(cur){const base=S.settings.categories.filter(c=>c!=='תיקונים קטנים'&&c!=='אחר');const l=[...new Set([...base,'תיקונים קלים','הוצאות משרד','רכב'])];if(cur&&cur!=='אחר'&&!l.includes(cur))l.push(cur);l.push('אחר');return l}
@@ -668,7 +677,7 @@ function openRec(id){const r=id?S.recs[id]:{active:true,day:1,vatMode:'incl',sta
     const aptId=$('#r-aptsel').value,amt=$('#r-amt').value;if(!aptId)return showErr('נא לבחור דירה או הוצאות משרד.');if(!(+amt>0))return showErr('נא להזין סכום.');
     const d={aptId,category:catVal('#r-catsel','#r-cnew'),contractor:$('#rw-con').hidden?'':$('#r-con').value.trim(),description:$('#r-desc').value.trim(),amountEntered:r2(amt),vatMode:$('#r-vm').value,
       day:+$('#r-day').value,startMonth:r.lastMonth?(r.startMonth||nowM()):$('#r-start').value||nowM(),lastMonth:r.lastMonth||'',notes:$('#r-notes').value.trim(),active:$('#r-active').checked,updatedAt:Date.now()};
-    $('#r-save').disabled=true;try{await (id?S.db.doc('recurring/'+id):S.db.collection('recurring').doc()).set(d);toast('ההוצאה הקבועה נשמרה');openRecList()}catch(e){$('#r-save').disabled=false;showErr('השמירה נכשלה. נסו שוב.')}});
+    $('#r-save').disabled=true;try{await (id?S.db.doc('recurring/'+id):S.db.collection('recurring').doc()).set(d);toast('ההוצאה הקבועה נשמרה');openRecList()}catch(e){$('#r-save').disabled=false;showErr('השמירה נכשלה: '+errText(e))}});
 }
 $('#e-rec').addEventListener('click',openRecList);
 
@@ -739,18 +748,22 @@ async function confirmInternal(){
   if(!window.jspdf||!window.jspdf.jsPDF)return irErr('רכיב יצירת ה-PDF לא נטען. רעננו את הדף ונסו שוב.');
   if(!S.assets)return irErr('צירוף קבצים זמין רק למי שהוזמן לדף בהרשאת עריכה.');
   const ok=$('#ir-ok');ok.disabled=true;ok.textContent='מפיק PDF…';
-  try{const blob=await makeReceiptPdf(d);const r=await putFile(blob,'application/pdf');
-    freshUploads.push(r.id);let pid='';let pek='';if(blob.previewJpeg){try{const pv=await putFile(blob.previewJpeg,'image/jpeg');pid=pv.id;pek=pv.ek||'';freshUploads.push(pid)}catch(e){}}draftReceipts.push(Object.assign(recEntry(r,'קבלה פנימית '+d.no+'.pdf',pid,pek),{internal:true}));
+  let blob;try{blob=await makeReceiptPdf(d)}catch(e){ok.disabled=false;ok.textContent='אישור וצירוף PDF';return irErr('יצירת קובץ ה-PDF נכשלה בטלפון: '+((e&&e.message)||'שגיאה לא ידועה')+'. נסו שוב.')}
+  const fname='קבלה פנימית '+d.no+'.pdf';
+  try{let r;try{r=await putFile(blob,'application/pdf')}catch(err){if(tooBig(err))throw err;$('#ir').hidden=true;await addPend(blob,'application/pdf',fname,blob.previewJpeg||null,true,err);r=null}
+    if(r){freshUploads.push(r.id);let pid='';let pek='';if(blob.previewJpeg){try{const pv=await putFile(blob.previewJpeg,'image/jpeg');pid=pv.id;pek=pv.ek||'';freshUploads.push(pid)}catch(e){}}draftReceipts.push(Object.assign(recEntry(r,fname,pid,pek),{internal:true}))}
     $('#f-date').value=d.date;$('#f-con').value=d.con;$('#f-desc').value=d.desc;$('#f-amount').value=d.amt;$('#f-vm').value='none';if(!$('#f-inv').value)$('#f-inv').value=d.no;
     $('#f-vm').dispatchEvent(new Event('change'));renderReceipts(false);$('#ir').hidden=true;toast('הקבלה הפנימית צורפה. לחצו "שמירה" לשמירת ההוצאה.')}
-  catch(e){ok.disabled=false;ok.textContent='אישור וצירוף PDF';irErr('יצירת הקבלה נכשלה. נסו שוב.')}}
+  catch(e){ok.disabled=false;ok.textContent='אישור וצירוף PDF';irErr('צירוף הקבלה נכשל: '+errText(e))}}
 
 /* ---------- smart receipt scan ---------- */
 const SC={src:null,W:0,H:0,q:null,rot:0,mode:'doc',pdf:true,free:false,warped:null,final:null,view:null,drag:null};
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 async function uploadReady(blob,type,name,preview){const btn=$('#f-save');if(btn)btn.disabled=true;
-  try{if(!S.assets)throw new Error('אין חיבור לשמירת קבצים');toast('מעלה קבלה…');const r=await putFile(blob,type);freshUploads.push(r.id);let pid='',pek='';if(preview){try{const pv=await putFile(preview,'image/jpeg');pid=pv.id;pek=pv.ek||'';freshUploads.push(pid)}catch(e){}}draftReceipts.push(recEntry(r,name,pid,pek));renderReceipts(false);toast('הקבלה צורפה');if(ocrAuto())ocrRun(preview||blob,preview?'image/jpeg':type)}
-  catch(err){showErr('העלאת הקבלה נכשלה: '+((err&&err.message)||err||'שגיאה לא ידועה'))}if(btn)btn.disabled=false}
+  if(!S.assets){showErr('צירוף קבצים זמין רק למי שהוזמן בהרשאת עריכה.');if(btn)btn.disabled=false;return}
+  try{toast('מעלה קבלה…');const r=await putFile(blob,type);freshUploads.push(r.id);let pid='',pek='';if(preview){try{const pv=await putFile(preview,'image/jpeg');pid=pv.id;pek=pv.ek||'';freshUploads.push(pid)}catch(e){}}draftReceipts.push(recEntry(r,name,pid,pek));renderReceipts(false);toast('הקבלה צורפה')}
+  catch(err){if(tooBig(err))showErr('הקובץ גדול מדי לשרת.');else await addPend(blob,type,name,preview||null,false,err)}
+  if(ocrAuto())ocrRun(preview||blob,preview?'image/jpeg':type);if(btn)btn.disabled=false}
 function scanOpen(file){const url=URL.createObjectURL(file),im=new Image();
   im.onload=()=>{URL.revokeObjectURL(url);const s=Math.min(1,3000/Math.max(im.naturalWidth,im.naturalHeight));
     const c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*s);c.height=Math.round(im.naturalHeight*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
@@ -951,7 +964,7 @@ function openApt(id){const a=id?S.apts[id]:{};const f=(k,l,ph,t)=>`<label class=
     const d={building:g('building'),aptNo:g('aptNo'),floor:g('floor'),tenantName:div?'':g('tenantName'),phone:div?'':g('phone'),phone2:div?'':g('phone2'),waterMeter:g('waterMeter'),elecMeter:g('elecMeter'),elecContract:g('elecContract'),gasMeter:g('gasMeter'),notes:$('#a-notes').value.trim(),
       divided:div,units:div?units.slice(0,n).map((u,i)=>({id:u.id,name:u.name||('יחידה '+(i+1)),tenantName:u.tenantName||'',phone:u.phone||'',phone2:u.phone2||'',waterSub:u.waterSub||'',elecSub:u.elecSub||'',notes:u.notes||''})):[],updatedAt:Date.now()};
     if(!d.building||!d.aptNo)return showErr('נא למלא בניין ומספר דירה.');
-    $('#a-save').disabled=true;try{await (id?S.db.doc('apartments/'+id):S.db.collection('apartments').doc()).set(d);{const want=$('#a-common').checked,has=S.commonBlds.includes(d.building);if(want!==has){const l=S.commonBlds.filter(x=>x!==d.building);if(want)l.push(d.building);try{await S.db.doc('settings/blds').set({list:l});S.commonBlds=l}catch(e){}}}closeSheet();toast('הדירה נשמרה')}catch(e){$('#a-save').disabled=false;showErr('השמירה נכשלה. נסו שוב.')}})}
+    $('#a-save').disabled=true;try{await (id?S.db.doc('apartments/'+id):S.db.collection('apartments').doc()).set(d);{const want=$('#a-common').checked,has=S.commonBlds.includes(d.building);if(want!==has){const l=S.commonBlds.filter(x=>x!==d.building);if(want)l.push(d.building);try{await S.db.doc('settings/blds').set({list:l});S.commonBlds=l}catch(e){}}}closeSheet();toast('הדירה נשמרה')}catch(e){$('#a-save').disabled=false;showErr('השמירה נכשלה: '+errText(e))}})}
 
 /* ---------- reports ---------- */
 function setRange(k){const d=new Date(),y=d.getFullYear(),m=d.getMonth();const ymd=(Y,M,D)=>{const x=new Date(Y,M,D);return x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate())};
@@ -1139,14 +1152,17 @@ function openKind(k,id){{const x=id&&kindList(k).find(y=>y.id===id);if(x&&x._loc
   $('#kf').addEventListener('submit',async ev=>{ev.preventDefault();const date=$('#f-date').value,amount=$('#f-amount').value,desc=$('#f-desc').value.trim();
     if(!date)return showErr('נא לבחור תאריך.');if(!(+amount>0))return showErr('נא להזין סכום.');if(k==='other'&&!desc)return showErr('נא לכתוב תיאור להוצאה.');
     const vm=$('#f-vm').value,c=calcVat(amount,vm,S.settings.vatRate);
-    const doc={date,description:desc,amountEntered:r2(amount),vatMode:vm,vatRate:+S.settings.vatRate,gross:c.gross,vat:c.vat,net:c.net,notes:$('#f-notes').value.trim(),receipts:draftReceipts,
+    const PK=splitPend(draftReceipts);
+    const doc={date,description:desc,amountEntered:r2(amount),vatMode:vm,vatRate:+S.settings.vatRate,gross:c.gross,vat:c.vat,net:c.net,notes:$('#f-notes').value.trim(),receipts:PK.keep,
       createdAt:e?e.createdAt||Date.now():Date.now(),createdBy:e?(e.createdBy||''):(S.uid||''),updatedAt:Date.now(),updatedBy:S.uid||''};
     if(k==='fuel'){doc.status=$('#f-st').value;doc.refundedAt=doc.status==='refunded'?(e&&e.refundedAt||today()):''}
     const btn=$('#f-save');btn.disabled=true;
-    try{const kref=e?S.db.doc(K.col+'/'+e.id):S.db.collection(K.col).doc();await kref.set(await sealRecord(K.col,doc,kref.id));totalsChange(K.col,e,doc);
+    const kref=e?S.db.doc(K.col+'/'+e.id):S.db.collection(K.col).doc();
+    try{let sealed;try{sealed=await sealRecord(K.col,doc,kref.id);await kref.set(sealed)}catch(err){await qSaveOffline(K.col,kref.id,doc,PK.files,{old:e,err,title:doc.description||K.one});freshUploads=[];showOffline(err);openKindList(k,date.slice(0,7));return}
+      totalsChange(K.col,e,doc);qAfterSave(K.col,kref.id,PK.files,{title:doc.description||K.one,baseIv:sealed.enc?sealed.enc.iv:'',plain:doc});
       if(e&&S.assets)(e.receipts||[]).filter(r=>!draftReceipts.some(d=>d.id===r.id)).forEach(r=>[r.id,r.preview].filter(Boolean).filter(x=>assetFree(x,e)).forEach(x=>S.assets.delete(x).catch(()=>{})));
       freshUploads=[];toast('נשמר');openKindList(k,date.slice(0,7))}
-    catch(err){btn.disabled=false;showErr('השמירה נכשלה. נסו שוב.')}})}
+    catch(err){btn.disabled=false;showErr('השמירה נכשלה: '+errText(err))}})}
 async function zipKind(k,list,btn,month){if(!(await needUnlock()))return;list=list.map(e=>kindList(k).find(x=>x.id===e.id)||e);if(!window.JSZip){toast('רכיב ה-ZIP לא נטען. רעננו ונסו שוב.');return}if(!S.dl){toast('הורדה אינה זמינה בתצוגה זו');return}
   const K=KIND[k],orig=btn.textContent;btn.disabled=true;
   try{const zip=new JSZip(),used=new Set(),miss=[];const all=list.flatMap(e=>(e.receipts||[]).map(r=>({e,r})));let i=0;
@@ -1222,14 +1238,17 @@ function openDoc(id,scope){const d=id?S.adocs.find(x=>x.id===id):null;if(id&&!d)
     try{await S.db.doc('adocs/'+d.id).delete();for(const r of (d.receipts||[]))for(const x of [r.id,r.preview].filter(Boolean)){if(!assetFree(x,d))continue;try{await S.assets.delete(x)}catch(_){}}toast('המסמך נמחק');S.sheetView=back;renderDocs(false)}catch(err){showErr('המחיקה נכשלה.')}});
   $('#df').addEventListener('submit',async ev=>{ev.preventDefault();const aptId=$('#d-apt').value;if(!aptId)return showErr('נא לבחור לאיזו דירה המסמך שייך.');
     const wm=$('#d-wm').value;
-    const doc={aptId,unitId:$('#w-dunit').hidden?'':$('#d-unit').value,remind:$('#d-type').value==='contract'?remindRead(d&&d.remind):null,type:$('#d-type').value,date:$('#f-date').value,product:$('#d-product').value.trim(),vendor:$('#d-vendor').value.trim(),warrantyMonths:+wm||0,expiry:$('#d-exp').value,notes:$('#d-notes').value.trim(),receipts:draftReceipts,
+    const PK=splitPend(draftReceipts);
+    const doc={aptId,unitId:$('#w-dunit').hidden?'':$('#d-unit').value,remind:$('#d-type').value==='contract'?remindRead(d&&d.remind):null,type:$('#d-type').value,date:$('#f-date').value,product:$('#d-product').value.trim(),vendor:$('#d-vendor').value.trim(),warrantyMonths:+wm||0,expiry:$('#d-exp').value,notes:$('#d-notes').value.trim(),receipts:PK.keep,
       createdAt:d?d.createdAt||Date.now():Date.now(),createdBy:d?(d.createdBy||''):(S.uid||''),updatedAt:Date.now(),updatedBy:S.uid||''};
     if(!doc.product&&!draftReceipts.length)return showErr('נא לכתוב מוצר / נושא או לצרף קובץ.');
     const btn=$('#f-save');btn.disabled=true;
-    try{await (d?S.db.doc('adocs/'+d.id):S.db.collection('adocs').doc()).set(doc);
+    const dref=d?S.db.doc('adocs/'+d.id):S.db.collection('adocs').doc();
+    try{try{await dref.set(doc)}catch(err){await qSaveOffline('adocs',dref.id,doc,PK.files,{err,title:doc.product||'מסמך'});freshUploads=[];showOffline(err);S.sheetView=back;renderDocs(false);return}
+      qAfterSave('adocs',dref.id,PK.files,{title:doc.product||'מסמך'});
       if(d&&S.assets)(d.receipts||[]).filter(r=>!draftReceipts.some(x=>x.id===r.id)).forEach(r=>[r.id,r.preview].filter(Boolean).filter(x=>assetFree(x,d)).forEach(x=>S.assets.delete(x).catch(()=>{})));
       freshUploads=[];toast('המסמך נשמר');S.sheetView=back.scope==='*'||splitScope(back.scope)[0]===aptId?back:{k:'docs',scope:aptId,filter:''};renderDocs(false)}
-    catch(err){btn.disabled=false;showErr('השמירה נכשלה. נסו שוב.')}})}
+    catch(err){btn.disabled=false;showErr('השמירה נכשלה: '+errText(err))}})}
 $('#a-docs').addEventListener('click',()=>openDocs('*'));
 
 /* ---------- Excel import of apartments ---------- */
@@ -1470,7 +1489,7 @@ function openNote(id){const n=id?S.notes.find(x=>x.id===id):null;if(id&&!n)retur
     if(!title&&!body&&!items.length)return showErr('כתבו כותרת, טקסט או פריט ברשימה.');
     const d={title,body,items,remind:remindRead(n&&n.remind),done:$('#n-done').checked,
       createdAt:n?n.createdAt||Date.now():Date.now(),createdBy:n?(n.createdBy||''):(S.uid||''),updatedAt:Date.now(),updatedBy:S.uid||''};
-    $('#n-save').disabled=true;try{await (n?S.db.doc('notes/'+n.id):S.db.collection('notes').doc()).set(d);closeSheet();toast('הפתק נשמר')}catch(e){$('#n-save').disabled=false;showErr('השמירה נכשלה. נסו שוב.')}})}
+    $('#n-save').disabled=true;try{await (n?S.db.doc('notes/'+n.id):S.db.collection('notes').doc()).set(d);closeSheet();toast('הפתק נשמר')}catch(e){$('#n-save').disabled=false;showErr('השמירה נכשלה: '+errText(e))}})}
 $('#n-add-note').addEventListener('click',()=>openNote(null));
 $$('#v-notes [data-nf]').forEach(b=>b.addEventListener('click',()=>{S.noteFilter=b.dataset.nf;renderNotes()}));
 
@@ -1487,7 +1506,7 @@ $('#s-save').addEventListener('click',async()=>{const d={lastBackup:S.settings.l
 $('#acc-dash').href=(window.Backend&&Backend.dashboardUrl)||'https://supabase.com/dashboard';
 $('#acc-out').addEventListener('click',()=>window.Backend&&Backend.signOut());
 $('#app-ver').textContent='גרסה '+(window.APP_VERSION||'—');
-window.addEventListener('backend-status',ev=>{if(ev.detail.ok){setStatus('')}else{const st=$('#status');st.hidden=false;st.className='notice warn';st.innerHTML='אין חיבור לשרת. בדקו אינטרנט. אם זה נמשך, ייתכן שהשרת הושהה – <a href="'+esc((window.Backend&&Backend.dashboardUrl)||'#')+'" target="_blank" rel="noopener" style="color:inherit;font-weight:700">לחצו כאן לשחזור (Restore)</a>.'}});
+window.addEventListener('backend-status',ev=>{if(ev.detail.ok){setStatus('')}else{const st=$('#status');st.hidden=false;st.className='notice warn';st.innerHTML='אין חיבור לשרת – '+esc(errText({message:ev.detail.message}))+'. '+(navigator.onLine?'אם זה נמשך יותר משעה – <a href="'+esc((window.Backend&&Backend.dashboardUrl)||'#')+'" target="_blank" rel="noopener" style="color:inherit;font-weight:700">בדיקת מצב השרת</a>.':'הנתונים יתעדכנו כשהחיבור יחזור.')}});
 
 
 /* ---------- account popup (name / sign out) ---------- */
@@ -1580,7 +1599,7 @@ async function decryptAll(){if(!CR.priv)return false;let ch=false;
 function rerenderAll(){rerender();try{if(S.sheetView&&typeof renderKindList==='function'&&(S.sheetView.k==='fuel'||S.sheetView.k==='other'))renderKindList(true)}catch(e){}if(S.tab==='set')renderCryptoSet();updLockBtn()}
 
 /* files */
-async function putFile(blob,type,force){if(!(await ensureCfg())||(!force&&$('#d-product'))){const r=await S.assets.upload(blob,{type});return{id:r.id,type:r.contentType||type}}
+async function putFile(blob,type,force,plain){if(plain||!(await ensureCfg())||(!force&&$('#d-product'))){const r=await S.assets.upload(blob,{type});return{id:r.id,type:r.contentType||type}}
   const e=await encBlob(blob);const r=await S.assets.upload(e.data,{type:'application/octet-stream'});PLAIN[r.id]=blob;return{id:r.id,type,ek:e.ek}}
 function recEntry(r,name,pid,pek){const o={id:r.id,type:r.type,name};if(r.ek)o.ek=r.ek;if(pid)o.preview=pid;if(pek)o.pek=pek;return o}
 async function getFile(id,ek,type){if(PLAIN[id])return PLAIN[id];if(!ek)return S.assets.fetchBlob(id);if(!unlocked())throw{code:'locked'};return decBlob(await S.assets.fetchBlob(id),ek,type)}
@@ -1686,6 +1705,66 @@ function histHTML(id){const l=S.exps.filter(e=>e.aptId===id).sort((a,b)=>(b.date
   return `<details class="ahist" data-ah="${esc(id)}" ${S.openHist.has(id)?'open':''}><summary>🛠 היסטוריית תיקונים (${l.length})</summary><div class="ahist-l">${l.slice(0,40).map(e=>`<button type="button" class="ahist-r" data-vx="${esc(e.id)}"><span class="num">${esc(fmtMonth(monthOf(e)))}</span><span class="d">${esc(e.description||e.category||'הוצאה')}${e.unitId?' · '+esc(unitName(id,e.unitId,e.unitLabel||'')):''}</span>${e._locked||amtHidden()?'':`<span class="num">${money(e.gross)}</span>`}</button>`).join('')}${l.length>40?`<div style="color:var(--muted);font-size:.85rem">ועוד ${l.length-40} – בלשונית הדוחות</div>`:''}</div></details>`}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)CR.hid=Date.now();else{if(CR.hid&&unlocked()&&Date.now()-CR.hid>10*60e3)lock();CR.hid=0}});
 {const mi=$('#cr-mini');if(mi)mi.addEventListener('click',()=>promptUnlock().then(ok=>{if(ok&&S.tab==='set')renderCryptoSet()}))}
+
+/* ---------- real error reasons + offline queue (files/records that did not reach the server) ---------- */
+function errText(e){const m=String(e&&(e.message||e.error_description||e.error)||e||''),st=+(e&&(e.status||e.statusCode))||0;
+  if(!navigator.onLine||/Failed to fetch|NetworkError|Load failed|network|ERR_|aborted|timed? ?out/i.test(m))return 'אין חיבור לאינטרנט, או שהחיבור נקטע באמצע';
+  if(st===401||st===403||/jwt|token|unauthori|not signed in|signature|permission|row-level/i.test(m))return 'השרת לא אישר את הכניסה (ייתכן שפג תוקף הכניסה – נסו להתנתק ולהתחבר מחדש)';
+  if(st===413||(e&&e.code==='too_large')||/too large|payload|exceeded the maximum/i.test(m))return 'הקובץ גדול מדי לשרת';
+  if(st===429)return 'יותר מדי בקשות לשרת ברגע זה';
+  if(st>=500||/paused|unavailable|maintenance|upstream|bad gateway|502|503|504|540/i.test(m))return 'השרת לא זמין כרגע';
+  return m?'שגיאה מהשרת: '+m.slice(0,160):'שגיאה לא ידועה'}
+const tooBig=e=>!!(e&&(e.code==='too_large'||+e.status===413||/too large|exceeded the maximum/i.test(String(e.message||''))));
+var PEND={},QL=[];
+const QDB={db:null,open(){if(this.db)return this.db;this.db=new Promise((res,rej)=>{try{const r=indexedDB.open('pinkas-queue',1);r.onupgradeneeded=()=>r.result.createObjectStore('q',{keyPath:'qid'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return this.db},
+  async tx(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('q',mode),s=t.objectStore('q');let out;const r=fn(s);if(r)r.onsuccess=()=>{out=r.result};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})},
+  all(){return this.tx('readonly',s=>s.getAll()).then(x=>x||[])},put(v){return this.tx('readwrite',s=>s.put(v))},del(k){return this.tx('readwrite',s=>s.delete(k))}};
+const newLid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+async function qLoad(){try{QL=await QDB.all()}catch(e){QL=[]}qBar();if(S.tab==='exp')renderExp()}
+function qHas(rid){return QL.some(x=>!x.draft&&x.rid===rid)}
+/* a file that failed to upload stays on the device (red) and goes up later */
+async function addPend(blob,type,name,pblob,internal,err){const lid=newLid(),id='pend:'+lid;PEND[lid]={blob,pblob};PLAIN[id]=blob;if(pblob)PLAIN[id+'p']=pblob;
+  const ent={id,pend:lid,type,name:name||'קובץ'};if(pblob)ent.preview=id+'p';if(internal)ent.internal=true;draftReceipts.push(ent);
+  try{await QDB.put({qid:'d-'+lid,draft:true,createdAt:Date.now(),title:name||'קובץ',lastErr:errText(err),files:[{lid,type,name:name||'קובץ',internal:!!internal,blob,pblob:pblob||null}]})}catch(e){}
+  await qLoad();renderReceipts(false);
+  showErr('הקובץ לא עלה לשרת – '+errText(err)+'. הוא נשמר בטלפון (מסומן באדום), ואחרי "שמירה" יישלח לבד כשהחיבור יחזור.')}
+function splitPend(list){const keep=[],files=[];(list||[]).forEach(r=>{if(!r.pend){keep.push(r);return}const p=PEND[r.pend]||{};if(!p.blob)return;files.push({lid:r.pend,type:r.type,name:r.name,internal:!!r.internal,blob:p.blob,pblob:p.pblob||null})});return{keep,files}}
+async function dropDrafts(list){for(const r of (list||[]))if(r.pend){try{await QDB.del('d-'+r.pend)}catch(e){}delete PEND[r.pend]}await qLoad()}
+async function qAfterSave(col,rid,files,o){if(!files.length)return;try{await QDB.put({qid:'q-'+newLid(),col,rid,createdAt:Date.now(),title:o.title||'',files:files.map(f=>Object.assign({},f,{done:null})),baseIv:o.baseIv||'',plain:o.plain||null,save:null,extra:null});for(const f of files)await QDB.del('d-'+f.lid)}catch(e){}await qLoad();setTimeout(qSync,1500)}
+async function qSaveOffline(col,rid,doc,files,o){await QDB.put({qid:'q-'+newLid(),col,rid,createdAt:Date.now(),title:o.title||'',files:files.map(f=>Object.assign({},f,{done:null})),save:doc,old:o.old||null,extra:o.extra||null,lastErr:o.err?errText(o.err):''});
+  for(const f of files){try{await QDB.del('d-'+f.lid)}catch(e){}}await qLoad();setTimeout(qSync,4000)}
+const isEncCol=c=>c==='expenses'||c==='fuel'||c==='other';
+async function qSyncItem(it){
+  for(const f of it.files){if(f.done)continue;const r=await putFile(f.blob,f.type,true,!isEncCol(it.col));let pid='',pek='';
+    if(f.pblob){const pv=await putFile(f.pblob,'image/jpeg',true,!isEncCol(it.col));pid=pv.id;pek=pv.ek||''}
+    f.done=Object.assign(recEntry(r,f.name,pid,pek),f.internal?{internal:true}:{});await QDB.put(it)}
+  const add=it.files.map(f=>f.done);const ref=S.db.doc(it.col+'/'+it.rid);
+  if(it.save){const doc=Object.assign({},it.save,{receipts:(it.save.receipts||[]).concat(add)});
+    await ref.set(isEncCol(it.col)?await sealRecord(it.col,doc,it.rid):doc);if(isEncCol(it.col))totalsChange(it.col,it.old,doc);
+    for(const x of (it.extra||[])){try{await S.db.doc(x.path).set(Object.assign({},x.doc,{receipts:(x.doc.receipts||[]).concat(add)}))}catch(e){}}}
+  else{const s=await ref.get();if(!s.exists){for(const a of add)for(const id of [a.id,a.preview].filter(Boolean)){try{await S.assets.delete(id)}catch(e){}}return}
+    const d=Object.assign({id:it.rid},s.data());
+    if(isEncCol(it.col)&&d.enc){let full;if(unlocked()){const sec=await decObj(d.enc);full=stripRec(Object.assign({},d,sec))}else if(it.plain&&d.enc.iv===it.baseIv)full=Object.assign({},it.plain);else throw{message:'ההוצאה שונתה בינתיים במכשיר אחר – הקבצים יישלחו אחרי פתיחה במנעול שבהגדרות',hold:true};
+      full.receipts=(full.receipts||[]).concat(add);await ref.set(await sealRecord(it.col,full,it.rid))}
+    else await ref.update({receipts:(d.receipts||[]).concat(add)});
+    if(it.col==='expenses'){const w=(S.adocs||[]).find(x=>x.id==='exp-'+it.rid);if(w){try{await S.db.doc('adocs/'+w.id).update({receipts:(w.receipts||[]).concat(add)})}catch(e){}}}}}
+async function qSync(manual){if(!S.db||!S.assets||!S.canWrite)return;if(qSync.busy){if(manual){qSync.again=true;toast('שולח…')}return}if(manual)toast('שולח…');let items=QL.filter(x=>!x.draft);if(!items.length){if(manual)toast('אין מה לשלוח');return}qSync.busy=true;let ok=0,bad=0,lastErr='';
+  try{items=await QDB.all();for(const it of items.filter(x=>!x.draft)){try{await qSyncItem(it);await QDB.del(it.qid);ok++}catch(e){bad++;lastErr=e&&e.hold?e.message:errText(e);it.lastErr=lastErr;it.tries=(it.tries||0)+1;try{await QDB.put(it)}catch(_){}}}}
+  finally{qSync.busy=false}await qLoad();if(qSync.again){qSync.again=false;return qSync(true)}if(ok)toast(`✓ ${ok} פריטים שהמתינו נשלחו לשרת`);else if(manual&&bad)toast('עדיין לא נשלח: '+lastErr)}
+function showOffline(err){toast('לא נשלח לשרת ('+errText(err)+') – נשמר בטלפון ויישלח אוטומטית');qBar()}
+function qBar(){const b=$('#qbar');if(!b)return;const items=QL.filter(x=>!x.draft),dr=QL.filter(x=>x.draft);
+  const n=items.length,nd=$('#sheet').hidden?dr.length:0;if(!n&&!nd){b.hidden=true;return}b.hidden=false;const err=(items.find(x=>x.lastErr)||dr.find(x=>x.lastErr)||{}).lastErr;
+  b.innerHTML=`<b>⚠ ${n?`${n} פריטים עדיין לא נשלחו לשרת`:''}${n&&nd?' · ':''}${nd?`${nd} קבצים שלא שויכו להוצאה`:''}</b><div style="font-size:.88rem">הכל שמור בטלפון${n?' ויישלח אוטומטית כשהחיבור יחזור':''}.${err?' סיבה אחרונה: '+esc(err)+'.':''}</div><div class="row" style="justify-content:flex-start">${n?'<button type="button" class="btn sm" id="qb-go">שליחה עכשיו</button>':''}<button type="button" class="btn sm" id="qb-det">פרטים</button></div>`;
+  const g=$('#qb-go');if(g)g.onclick=()=>qSync(true);$('#qb-det').onclick=qDetails}
+const colName={expenses:'הוצאה',fuel:'דלק',other:'הוצאה אחרת',adocs:'מסמך'};
+function qDetails(){const it=QL.slice().sort((a,b)=>a.createdAt-b.createdAt);const {close}=cmodal(`<p>פריטים שממתינים לשליחה</p><div class="list">${it.map(x=>`<div class="qrow"><div><b>${x.draft?'קובץ שלא שויך':esc(colName[x.col]||'')+(x.save?' (כולה)':'')}</b> ${esc(x.title||'')}<div style="font-size:.82rem;color:var(--muted)">${esc(fdate(tsDate(x.createdAt)))} · ${x.files.length} קבצים${x.lastErr?' · '+esc(x.lastErr):''}</div></div><div class="row">${x.files.length?`<button type="button" class="btn sm" data-qdl="${esc(x.qid)}">הורדה</button>`:''}<button type="button" class="btn sm danger" data-qdel="${esc(x.qid)}">מחיקה</button></div></div>`).join('')||'אין'}</div>${btnRow('<button type="button" class="btn" id="qd-close">סגירה</button>')}`);
+  $('#qd-close').onclick=close;
+  document.querySelectorAll('[data-qdl]').forEach(b=>b.onclick=()=>{const x=QL.find(y=>y.qid===b.dataset.qdl);if(x)x.files.forEach(f=>save(f.name||('קובץ.'+(f.type==='application/pdf'?'pdf':'jpg')),f.blob))});
+  document.querySelectorAll('[data-qdel]').forEach(b=>b.onclick=async()=>{close();if(!(await askConfirm('למחוק את הפריט מהטלפון? הוא לא יישלח לשרת.','מחיקה')))return qDetails();await QDB.del(b.dataset.qdel);await qLoad();if(QL.length)qDetails()})}
+window.addEventListener('online',()=>setTimeout(qSync,2000));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(qSync,2500)});
+setInterval(()=>{if(QL.some(x=>!x.draft))qSync()},60000);
+setTimeout(qLoad,50);
 
 /* ---------- boot ---------- */
 function applyWrite(){$$('[data-w]').forEach(b=>b.hidden=!S.canWrite);$('#fab').hidden=!(S.tab==='exp'&&S.canWrite);$('#s-addcat').hidden=!S.canWrite}
